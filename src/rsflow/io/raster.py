@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-import os
 import tempfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -26,9 +25,8 @@ class RasterData:
     Parameters
     ----------
     data : np.ndarray
-        Raster pixel values with shape ``(count, height, width)`` when read
-        through :func:`read_raster`. Supports both ``np.ndarray`` and
-        ``np.ma.MaskedArray``.
+        3D raster pixel array with shape ``(count, height, width)``.
+        Supports both ``np.ndarray`` and ``np.ma.MaskedArray``.
     profile : dict[str, Any]
         Rasterio-compatible dataset metadata profile.
     crs : rasterio.crs.CRS | None
@@ -49,27 +47,27 @@ class RasterData:
     descriptions: tuple[str | None, ...] = ()
 
     def __post_init__(self) -> None:
-        if self.data.ndim not in (2, 3):
+        if self.data.ndim != 3:
             msg = (
-                "RasterData.data must be a 2D (height, width) or "
-                f"3D (count, height, width) array, got {self.data.ndim}D."
+                "RasterData.data must be a 3D (count, height, width) array, "
+                f"got {self.data.ndim}D."
             )
             raise ValueError(msg)
 
     @property
     def count(self) -> int:
         """Number of bands in the raster."""
-        return int(self.data.shape[0]) if self.data.ndim == 3 else 1
+        return int(self.data.shape[0])
 
     @property
     def height(self) -> int:
         """Number of rows (pixels along the y-axis)."""
-        return int(self.data.shape[-2])
+        return int(self.data.shape[1])
 
     @property
     def width(self) -> int:
         """Number of columns (pixels along the x-axis)."""
-        return int(self.data.shape[-1])
+        return int(self.data.shape[2])
 
     @property
     def shape(self) -> tuple[int, int, int]:
@@ -89,11 +87,6 @@ class RasterData:
         """Spatial bounding box ``(left, bottom, right, top)``."""
         left, bottom, right, top = array_bounds(self.height, self.width, self.transform)
         return (float(left), float(bottom), float(right), float(top))
-
-
-def _is_remote_or_vsi_path(path_str: str) -> bool:
-    """Return True if path looks like a remote URI or GDAL VSI path."""
-    return "://" in path_str or path_str.startswith("/vsi")
 
 
 def _normalize_band_indices(
@@ -179,12 +172,7 @@ def read_raster(
     RasterData
         Loaded raster data (always 3D ``(count, height, width)``) and metadata.
     """
-    path_str = os.fspath(path)
-    if not _is_remote_or_vsi_path(path_str) and not Path(path_str).exists():
-        msg = f"Raster file not found: {path_str}"
-        raise FileNotFoundError(msg)
-
-    with rasterio.open(path_str) as src:
+    with rasterio.open(path) as src:
         band_indices = _normalize_band_indices(bands, src.count)
         if band_indices is None:
             data = src.read(masked=masked, window=window)
@@ -413,12 +401,7 @@ def is_cog(path: str | Path) -> bool:
         ``True`` if the file is a valid GeoTIFF with ``IMAGE_STRUCTURE`` tag
         ``LAYOUT=COG``, otherwise ``False``.
     """
-    path_str = os.fspath(path)
-    if not _is_remote_or_vsi_path(path_str) and not Path(path_str).exists():
-        msg = f"Raster file not found: {path_str}"
-        raise FileNotFoundError(msg)
-
-    with rasterio.open(path_str) as src:
+    with rasterio.open(path) as src:
         if src.driver != "GTiff":
             return False
         structure_tags = src.tags(ns="IMAGE_STRUCTURE")

@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 import rasterio
+from rasterio.errors import RasterioIOError
 from rasterio.transform import array_bounds
 from rasterio.windows import Window
 
@@ -93,9 +94,26 @@ def test_read_raster_masked(
     np.testing.assert_array_equal(np.ma.getmaskarray(raster.data), expected_mask)
 
 
+def test_raster_data_requires_3d(synthetic_raster_data: RasterData) -> None:
+    with pytest.raises(ValueError, match="3D"):
+        RasterData(
+            data=synthetic_raster_data.data[0],
+            profile=dict(synthetic_raster_data.profile),
+            crs=synthetic_raster_data.crs,
+            transform=synthetic_raster_data.transform,
+        )
+    with pytest.raises(ValueError, match="3D"):
+        RasterData(
+            data=synthetic_raster_data.data[np.newaxis, ...],
+            profile=dict(synthetic_raster_data.profile),
+            crs=synthetic_raster_data.crs,
+            transform=synthetic_raster_data.transform,
+        )
+
+
 def test_read_raster_file_not_found(tmp_path: Path) -> None:
     missing = tmp_path / "does_not_exist.tif"
-    with pytest.raises(FileNotFoundError):
+    with pytest.raises(RasterioIOError):
         read_raster(missing)
 
 
@@ -165,6 +183,63 @@ def test_write_raster_overwrite_false_raises(
             synthetic_raster_data.data,
             synthetic_raster_data.profile,
             overwrite=False,
+        )
+
+
+def test_write_raster_masked_array(
+    tmp_path: Path,
+    synthetic_tif_path: Path,
+    synthetic_raster_data: RasterData,
+) -> None:
+    masked_raster = read_raster(synthetic_tif_path, masked=True)
+    assert isinstance(masked_raster.data, np.ma.MaskedArray)
+
+    # Explicit nodata fills masked pixels
+    out_explicit = tmp_path / "masked_explicit.tif"
+    write_raster(
+        out_explicit,
+        masked_raster.data,
+        masked_raster.profile,
+        nodata=-1.0,
+    )
+    reloaded = read_raster(out_explicit)
+    mask = np.ma.getmaskarray(masked_raster.data)
+    assert reloaded.nodata == pytest.approx(-1.0)
+    assert np.all(reloaded.data[mask] == -1.0)
+    np.testing.assert_array_equal(
+        reloaded.data[~mask], synthetic_raster_data.data[~mask]
+    )
+
+    # Falls back to data.fill_value when neither nodata nor profile['nodata'] is set
+    profile_no_nodata = dict(masked_raster.profile)
+    profile_no_nodata.pop("nodata", None)
+    filled_ma = np.ma.masked_array(
+        synthetic_raster_data.data.copy(),
+        mask=mask,
+        fill_value=-777.0,
+    )
+    out_fill = tmp_path / "masked_fill_value.tif"
+    write_raster(out_fill, filled_ma, profile_no_nodata)
+    reloaded_fill = read_raster(out_fill)
+    assert np.all(reloaded_fill.data[mask] == -777.0)
+
+
+def test_write_raster_validation_errors(
+    tmp_path: Path,
+    synthetic_raster_data: RasterData,
+) -> None:
+    with pytest.raises(ValueError, match="2D.*3D"):
+        write_raster(
+            tmp_path / "bad_1d.tif",
+            np.zeros(10, dtype=np.float32),
+            synthetic_raster_data.profile,
+        )
+    with pytest.raises(ValueError, match="descriptions"):
+        write_raster(
+            tmp_path / "bad_desc.tif",
+            synthetic_raster_data.data,
+            synthetic_raster_data.profile,
+            descriptions=("only_one",),
         )
 
 

@@ -1,6 +1,12 @@
 """Remote sensing preprocessing utilities such as alignment and corrections."""
 
 from rsflow.preprocess.align import align_rasters, align_to_reference
+from rsflow.preprocess.mask import (
+    apply_mask,
+    mask_landsat_qa,
+    mask_sentinel2_scl,
+    scale_reflectance,
+)
 from rsflow.preprocess.topo import (
     compute_illumination,
     compute_slope_aspect,
@@ -13,4 +19,8 @@ __all__ = [
     "compute_slope_aspect",
     "compute_illumination",
     "topo_correct",
+    "apply_mask",
+    "mask_sentinel2_scl",
+    "mask_landsat_qa",
+    "scale_reflectance",
 ]

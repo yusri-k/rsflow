@@ -1,0 +1,110 @@
+# Preprocessing & Topographic Correction
+
+The `rsflow.preprocess` module covers multi-sensor raster alignment, cloud/shadow masking, physical surface reflectance scaling, and vectorized terrain illumination correction.
+
+## Multi-Raster Alignment
+
+Use `align_to_reference` for a single raster or `align_rasters` for a batch. When a source already shares the exact `crs`, `transform`, `height`, `width`, and `nodata` of the reference, `rsflow` copies the data directly without unnecessary re-interpolation.
+
+```python
+import rsflow as rf
+
+s2, scl, dem = rf.preprocess.align_rasters(
+    ["s2_10m.tif", "scl_20m.tif", "dem_30m.tif"],
+    reference="s2_10m.tif",
+    resampling=["bilinear", "nearest", "bilinear"],
+    out_dir="aligned/",
+)
+```
+
+!!! tip "Choosing `resampling`: `bilinear` vs `nearest`"
+    - Use **`"bilinear"`** (or `"cubic"`) for continuous physical rasters such as surface reflectance bands and elevation (DEMs).
+    - Always use **`"nearest"`** (or `"mode"`) for discrete/categorical layers such as Sentinel-2 `SCL`, Landsat `QA_PIXEL`, or land-cover maps so class codes and bitmasks are never corrupted by interpolation.
+
+---
+
+## Cloud & Shadow Masking
+
+- **`apply_mask`**: Applies any custom 2D boolean mask (`True` = discard) across all bands without mutating the input. If no NoData value is defined (or a float/NaN NoData is applied to an integer raster), the array is safely promoted to `float32`.
+- **`mask_sentinel2_scl`**: Masks Sentinel-2 L2A Scene Classification Layer invalid classes `(0, 1, 3, 8, 9, 10)` by default, with optional `mask_snow=True` (class `11`) and `mask_dark=True` (class `2`).
+- **`mask_landsat_qa`**: Applies bitwise filtering on integer Landsat Collection 2 L2 `QA_PIXEL` bands (bit 0 Fill, bit 1 Dilated Cloud, bit 2 Cirrus, bit 3 Cloud, bit 4 Cloud Shadow, optional bit 5 Snow).
+
+```python
+# Sentinel-2 L2A SCL masking
+s2_clean = rf.preprocess.mask_sentinel2_scl(
+    s2,
+    scl,
+    mask_snow=False,
+    mask_dark=False,
+    nodata=0,
+)
+
+# Landsat Collection 2 QA_PIXEL bitmasking
+l8_clean = rf.preprocess.mask_landsat_qa(
+    "l8_sr.tif",
+    "l8_qa_pixel.tif",
+    mask_snow=True,
+    nodata=0,
+)
+```
+
+---
+
+## Surface Reflectance Scaling
+
+`scale_reflectance` converts raw digital numbers to `float32` physical reflectance (`DN * scale + offset`) while leaving NoData pixels unscaled and unclipped:
+
+| Sensor Preset | `scale` | `offset` | Notes |
+| :--- | :--- | :--- | :--- |
+| `"sentinel2"` / `"sentinel2_l2a"` | `1e-4` | `0.0` | Sentinel-2 L2A (Processing Baseline < 04.00) |
+| `"sentinel2_pb04"` / `"sentinel2_l2a_pb04"` | `1e-4` | `-0.1` | Sentinel-2 L2A (Processing Baseline >= 04.00) |
+| `"landsat_c2"` / `"landsat_c2_sr"` | `2.75e-5` | `-0.2` | Landsat Collection 2 Level-2 Surface Reflectance |
+
+```python
+s2_sr = rf.preprocess.scale_reflectance(
+    s2_clean,
+    sensor="sentinel2_pb04",
+    clip=(0.0, 1.0),
+    nodata=-9999.0,
+)
+
+# Or supply custom parameters without a preset
+custom_sr = rf.preprocess.scale_reflectance(
+    "custom_dn.tif",
+    scale=0.001,
+    offset=0.0,
+    clip=None,
+)
+```
+
+---
+
+## Topographic Correction
+
+Terrain slopes alter observed reflectance depending on local solar incidence angle. `rsflow.preprocess` computes terrain derivatives (`compute_slope_aspect`), local illumination (`compute_illumination`), and applies vectorized per-band terrain correction (`topo_correct`).
+
+!!! warning "Projected DEM required"
+    The DEM must be single-band, use a projected CRS with linear units (e.g., UTM meters), and match the input raster's exact grid (`crs`, `transform`, `height`, `width`). Use `align_to_reference` first if needed.
+
+### Supported Methods
+
+| Method | Formulation | Characteristics |
+| :--- | :--- | :--- |
+| `"cosine"` | `L_h = L_t * (cos_sz / cos_i)` | Pure Lambertian model; simple, can over-correct steep shadowed backslopes. |
+| `"c"` | `L_h = L_t * (cos_sz + c) / (cos_i + c)` | Adds empirical diffuse-skylight term `c = a / b` from linear regression `L_t = a + b * cos_i`. |
+| `"minnaert"` | `L_h = L_t * (cos_sz / cos_i) ** k` | Fits non-Lambertian roughness constant `k` via log-linear regression. |
+| `"scs+c"` *(default)* | `L_h = L_t * (cos(slope) * cos_sz + c) / (cos_i + c)` | Sun-Canopy-Sensor + C correction; well-suited for forested mountainous terrain. |
+
+Valid pixels in deep shadow (`cos_i < min_cos_i`) retain their original reflectance to avoid division-by-zero blowups. You can also pass an optional 2D boolean `mask` to restrict empirical regression fitting (`c` or `k`) to a specific land-cover stratum (such as dense forest).
+
+```python
+s2_topo = rf.preprocess.topo_correct(
+    s2_sr,
+    dem,
+    sun_zenith=38.0,
+    sun_azimuth=135.0,
+    method="scs+c",
+    min_cos_i=0.05,
+    out_path="s2_topo.tif",
+)
+```

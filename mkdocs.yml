@@ -1,0 +1,64 @@
+site_name: rsflow
+site_description: Lightweight, cloud-native Python toolkit for remote sensing preprocessing and spatial-aware machine learning.
+site_url: https://yusri-k.github.io/rsflow/
+repo_url: https://github.com/yusri-k/rsflow
+repo_name: yusri-k/rsflow
+
+theme:
+  name: material
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: teal
+      accent: green
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: teal
+      accent: light green
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - content.code.copy
+    - search.highlight
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [src]
+          options:
+            docstring_style: numpy
+            show_source: true
+            show_root_heading: true
+            show_root_full_path: false
+            members_order: source
+
+markdown_extensions:
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.superfences
+  - pymdownx.arithmatex:
+      generic: true
+
+nav:
+  - Home: index.md
+  - Getting Started: getting-started.md
+  - User Guide:
+      - I/O & Cloud-Optimized GeoTIFF: guide/io.md
+      - Preprocessing & Topographic Correction: guide/preprocess.md
+      - Spatial-Aware Machine Learning: guide/ml.md
+  - API Reference:
+      - rsflow.io: api/io.md
+      - rsflow.preprocess: api/preprocess.md
+      - rsflow.ml: api/ml.md

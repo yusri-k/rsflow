@@ -5,24 +5,16 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Literal, TypeAlias
+from typing import Any, Literal
 
 import numpy as np
 from rasterio.enums import Resampling
 
-from rsflow.io import RasterData, read_raster, write_cog, write_raster
+from rsflow._internal import RasterInput, check_overwrite, save_raster_output
+from rsflow.io import RasterData, read_raster
 from rsflow.preprocess.align import align_rasters
 
-RasterInput: TypeAlias = str | Path | RasterData
-
 _COMPOSITE_METHODS = frozenset({"median", "mean", "min", "max", "std", "percentile"})
-
-
-def _check_overwrite(out_path: str | Path | None, overwrite: bool) -> None:
-    """Raise FileExistsError if ``out_path`` exists and ``overwrite=False``."""
-    if out_path is not None and not overwrite and Path(out_path).exists():
-        msg = f"Output file already exists and overwrite=False: {out_path}"
-        raise FileExistsError(msg)
 
 
 def _validate_raster_sequence(
@@ -112,39 +104,6 @@ def _extract_invalid_mask(raster: RasterData) -> tuple[np.ndarray, np.ndarray]:
     return raw, invalid
 
 
-def _write_optional(
-    result: RasterData,
-    out_path: str | Path | None,
-    *,
-    cog: bool,
-    overwrite: bool,
-) -> None:
-    """Write ``result`` as GeoTIFF or COG when ``out_path`` is provided."""
-    if out_path is None:
-        return
-    descriptions = (
-        result.descriptions if any(d is not None for d in result.descriptions) else None
-    )
-    if cog:
-        write_cog(
-            out_path,
-            result.data,
-            result.profile,
-            nodata=result.nodata,
-            descriptions=descriptions,
-            overwrite=overwrite,
-        )
-    else:
-        write_raster(
-            out_path,
-            result.data,
-            result.profile,
-            nodata=result.nodata,
-            descriptions=descriptions,
-            overwrite=overwrite,
-        )
-
-
 def stack_rasters(
     rasters: Sequence[RasterInput],
     *,
@@ -198,7 +157,7 @@ def stack_rasters(
     RasterData
         Combined 3D raster of shape ``(total_bands, height, width)``.
     """
-    _check_overwrite(out_path, overwrite)
+    check_overwrite(out_path, overwrite)
     loaded, stems = _validate_raster_sequence(rasters, reference_index)
 
     if align:
@@ -298,7 +257,7 @@ def stack_rasters(
         nodata=effective_nodata,
         descriptions=out_descriptions,
     )
-    _write_optional(result, out_path, cog=cog, overwrite=overwrite)
+    save_raster_output(result, out_path, cog=cog, overwrite=overwrite)
     return result
 
 
@@ -375,7 +334,7 @@ def temporal_composite(
             msg = f"percentile must be a finite number in [0, 100], got {percentile!r}."
             raise ValueError(msg)
 
-    _check_overwrite(out_path, overwrite)
+    check_overwrite(out_path, overwrite)
     loaded, _ = _validate_raster_sequence(rasters, reference_index)
 
     expected_count = loaded[reference_index].count
@@ -481,5 +440,5 @@ def temporal_composite(
         nodata=effective_nodata,
         descriptions=ref.descriptions,
     )
-    _write_optional(result, out_path, cog=cog, overwrite=overwrite)
+    save_raster_output(result, out_path, cog=cog, overwrite=overwrite)
     return result

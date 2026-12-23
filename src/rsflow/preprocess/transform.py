@@ -7,7 +7,7 @@ import math
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal, TypeAlias
+from typing import Any, Literal
 
 import numpy as np
 import rasterio
@@ -17,9 +17,14 @@ from sklearn.decomposition import PCA
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
-from rsflow.io import RasterData, read_raster, write_raster
+from rsflow._internal import (
+    RasterInput,
+    check_overwrite,
+    load_raster,
+    save_raster_output,
+)
+from rsflow.io import RasterData
 
-RasterInput: TypeAlias = str | Path | RasterData
 NormMethod = Literal["zscore", "minmax", "percentile"]
 
 _VALID_NORM_METHODS = frozenset({"zscore", "minmax", "percentile"})
@@ -81,16 +86,6 @@ class PCAResult:
         )
         lines.append(f"Total variance explained: {total_pct:.2f}%")
         return "\n".join(lines)
-
-
-def _load_raster(raster: RasterInput) -> RasterData:
-    """Load a raster path or return an existing :class:`RasterData` instance."""
-    if isinstance(raster, RasterData):
-        return raster
-    if isinstance(raster, (str, Path)):
-        return read_raster(raster)
-    msg = f"Expected str, Path, or RasterData, got {type(raster).__name__}."
-    raise TypeError(msg)
 
 
 def _window_valid_mask(
@@ -178,6 +173,7 @@ def normalize_raster(
     clip: bool = True,
     nodata: int | float | None = None,
     out_path: str | Path | None = None,
+    cog: bool = False,
     overwrite: bool = True,
 ) -> RasterData:
     """Normalize each band of a raster independently using z-score, min-max, or stretch.
@@ -200,8 +196,10 @@ def normalize_raster(
         Output NoData value. Defaults to ``raster.nodata`` if defined, otherwise
         ``np.nan``.
     out_path : str | Path | None, optional
-        If provided, writes the normalized raster via
-        :func:`rsflow.io.write_raster`.
+        If provided, writes the normalized raster to disk.
+    cog : bool, optional
+        If ``True`` and ``out_path`` is provided, writes a Cloud-Optimized
+        GeoTIFF via :func:`rsflow.io.write_cog`, by default ``False``.
     overwrite : bool, optional
         Whether to overwrite an existing file at ``out_path``, by default ``True``.
 
@@ -211,6 +209,7 @@ def normalize_raster(
         Normalized 3D ``float32`` raster with updated profile and preserved
         ``descriptions``.
     """
+    check_overwrite(out_path, overwrite)
     method_key = method.strip().lower()
     if method_key not in _VALID_NORM_METHODS:
         valid = ", ".join(sorted(_VALID_NORM_METHODS))
@@ -235,7 +234,7 @@ def normalize_raster(
             )
             raise ValueError(msg)
 
-    src_raster = _load_raster(raster)
+    src_raster = load_raster(raster)
 
     if isinstance(src_raster.data, np.ma.MaskedArray):
         raw_3d = np.asarray(src_raster.data.data)
@@ -320,16 +319,7 @@ def normalize_raster(
         descriptions=src_raster.descriptions,
     )
 
-    if out_path is not None:
-        write_raster(
-            out_path,
-            result.data,
-            result.profile,
-            nodata=result.nodata,
-            descriptions=result.descriptions or None,
-            overwrite=overwrite,
-        )
-
+    save_raster_output(result, out_path, cog=cog, overwrite=overwrite)
     return result
 
 

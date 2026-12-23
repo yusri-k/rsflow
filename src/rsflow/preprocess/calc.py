@@ -12,9 +12,14 @@ from typing import Any, TypeAlias
 
 import numpy as np
 
-from rsflow.io import RasterData, read_raster, write_raster
+from rsflow._internal import (
+    RasterInput,
+    check_overwrite,
+    load_raster,
+    save_raster_output,
+)
+from rsflow.io import RasterData
 
-RasterInput: TypeAlias = str | Path | RasterData
 BandExpression: TypeAlias = str | Callable[[Mapping[str, np.ndarray]], np.ndarray]
 
 _SAFE_FUNCTIONS: dict[str, Callable[..., Any]] = {
@@ -179,16 +184,6 @@ class _SafeExpressionEvaluator:
         raise ValueError(msg)
 
 
-def _load_raster(raster: RasterInput) -> RasterData:
-    """Load a raster path or return an existing :class:`RasterData` instance."""
-    if isinstance(raster, RasterData):
-        return raster
-    if isinstance(raster, (str, Path)):
-        return read_raster(raster)
-    msg = f"Expected str, Path, or RasterData, got {type(raster).__name__}."
-    raise TypeError(msg)
-
-
 def _extract_bands_f64(
     raster: RasterData,
 ) -> tuple[list[np.ndarray], list[np.ndarray]]:
@@ -323,6 +318,7 @@ def band_math(
     nodata: int | float | None = None,
     clip: tuple[float, float] | None = None,
     out_path: str | Path | None = None,
+    cog: bool = False,
     overwrite: bool = True,
 ) -> RasterData:
     """Evaluate one or more vectorized band math expressions on a raster.
@@ -354,8 +350,10 @@ def band_math(
         Optional ``(vmin, vmax)`` range (with ``vmin < vmax``) applied only to
         valid output pixels, by default ``None``.
     out_path : str | Path | None, optional
-        If provided, writes the resulting raster via
-        :func:`rsflow.io.write_raster`.
+        If provided, writes the resulting raster to disk.
+    cog : bool, optional
+        If ``True`` and ``out_path`` is provided, writes a Cloud-Optimized
+        GeoTIFF via :func:`rsflow.io.write_cog`, by default ``False``.
     overwrite : bool, optional
         Whether to overwrite an existing file at ``out_path``, by default ``True``.
 
@@ -365,6 +363,7 @@ def band_math(
         New 3D ``float32`` raster containing the derived bands (or original +
         derived bands when ``append=True``).
     """
+    check_overwrite(out_path, overwrite)
     if len(expressions) == 0:
         msg = "expressions must be a non-empty mapping of {name: expression}."
         raise ValueError(msg)
@@ -378,7 +377,7 @@ def band_math(
             msg = f"clip must satisfy finite vmin < vmax, got {clip!r}."
             raise ValueError(msg)
 
-    src_raster = _load_raster(raster)
+    src_raster = load_raster(raster)
     height, width = src_raster.height, src_raster.width
 
     band_arrays, band_valid_masks = _extract_bands_f64(src_raster)
@@ -491,16 +490,7 @@ def band_math(
         descriptions=all_names,
     )
 
-    if out_path is not None:
-        write_raster(
-            out_path,
-            result.data,
-            result.profile,
-            nodata=result.nodata,
-            descriptions=result.descriptions,
-            overwrite=overwrite,
-        )
-
+    save_raster_output(result, out_path, cog=cog, overwrite=overwrite)
     return result
 
 
@@ -514,12 +504,13 @@ def normalized_difference(
     nodata: int | float | None = None,
     clip: tuple[float, float] | None = None,
     out_path: str | Path | None = None,
+    cog: bool = False,
     overwrite: bool = True,
 ) -> RasterData:
     """Compute the normalized difference ``(A - B) / (A + B)`` between two bands.
 
     Delegates internally to :func:`band_math` for consistent NoData handling,
-    zero-division safety, optional clipping, appending, and GeoTIFF export.
+    zero-division safety, optional clipping, appending, and GeoTIFF/COG export.
 
     Parameters
     ----------
@@ -542,6 +533,9 @@ def normalized_difference(
         Optional ``(vmin, vmax)`` range applied to valid pixels, by default ``None``.
     out_path : str | Path | None, optional
         Optional destination path to save the output raster.
+    cog : bool, optional
+        If ``True`` and ``out_path`` is provided, writes a Cloud-Optimized
+        GeoTIFF via :func:`rsflow.io.write_cog`, by default ``False``.
     overwrite : bool, optional
         Whether to overwrite an existing file at ``out_path``, by default ``True``.
 
@@ -559,5 +553,6 @@ def normalized_difference(
         nodata=nodata,
         clip=clip,
         out_path=out_path,
+        cog=cog,
         overwrite=overwrite,
     )

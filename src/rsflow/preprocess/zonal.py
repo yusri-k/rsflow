@@ -18,9 +18,9 @@ from rasterio.transform import Affine, array_bounds
 from rasterio.windows import Window, from_bounds
 from rasterio.windows import transform as window_transform
 
+from rsflow._internal import RasterInput, check_overwrite, get_pixel_area_ha
 from rsflow.io import RasterData
 
-RasterInput: TypeAlias = str | Path | RasterData
 VectorInput: TypeAlias = str | Path | gpd.GeoDataFrame
 
 _FIXED_STATS = frozenset(
@@ -76,18 +76,7 @@ def _parse_stats(stats: Sequence[str]) -> list[tuple[str, float | None]]:
 
 def _pixel_area_hectares(crs: CRS | None, transform: Affine) -> float | None:
     """Compute single-pixel area in hectares for projected CRSs, else ``None``."""
-    if crs is None or not crs.is_projected:
-        return None
-    raw_units = getattr(crs, "linear_units_factor", None)
-    if isinstance(raw_units, tuple) and len(raw_units) >= 2:
-        factor = float(raw_units[1])
-    elif isinstance(raw_units, (int, float)):
-        factor = float(raw_units)
-    else:
-        factor = 1.0
-    res_x = abs(float(transform.a))
-    res_y = abs(float(transform.e))
-    return (res_x * res_y * (factor**2)) / 10_000.0
+    return get_pixel_area_ha(crs, (abs(float(transform.a)), abs(float(transform.e))))
 
 
 def _sanitize_class_label(label: str, fallback: int) -> str:
@@ -293,9 +282,7 @@ def zonal_stats(
         msg = f"band must be a 1-based positive integer, got {band!r}."
         raise ValueError(msg)
 
-    if out_path is not None and not overwrite and Path(out_path).exists():
-        msg = f"Output file already exists and overwrite=False: {out_path}"
-        raise FileExistsError(msg)
+    check_overwrite(out_path, overwrite)
 
     parsed_stats: list[tuple[str, float | None]] = []
     if not categorical:

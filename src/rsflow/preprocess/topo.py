@@ -4,26 +4,20 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
-from typing import Any, TypeAlias
+from typing import Any
 
 import numpy as np
 
-from rsflow.io import RasterData, read_raster, write_raster
-
-RasterInput: TypeAlias = str | Path | RasterData
+from rsflow._internal import (
+    RasterInput,
+    check_overwrite,
+    load_raster,
+    save_raster_output,
+)
+from rsflow.io import RasterData
 
 _VALID_METHODS = frozenset({"cosine", "c", "minnaert", "scs+c"})
 _EPS = 1e-10
-
-
-def _load_raster(raster: RasterInput) -> RasterData:
-    """Load a raster path or return an existing :class:`RasterData` instance."""
-    if isinstance(raster, RasterData):
-        return raster
-    if isinstance(raster, (str, Path)):
-        return read_raster(raster)
-    msg = f"Expected str, Path, or RasterData, got {type(raster).__name__}."
-    raise TypeError(msg)
 
 
 def _extract_band_and_nodata_mask(
@@ -158,7 +152,7 @@ def compute_slope_aspect(
         downslope azimuth in radians ``[0, 2*pi)`` measured clockwise from North
         (North=``0``, East=``pi/2``, South=``pi``, West=``3*pi/2``).
     """
-    dem_raster = _load_raster(dem)
+    dem_raster = load_raster(dem)
     slope_f64, aspect_f64, _ = _compute_slope_aspect_f64(
         dem_raster,
         z_factor=z_factor,
@@ -200,7 +194,7 @@ def compute_illumination(
         ``NaN`` preserved at nodata pixels.
     """
     sz_rad, sa_rad = _validate_solar_angles(sun_zenith, sun_azimuth)
-    dem_raster = _load_raster(dem)
+    dem_raster = load_raster(dem)
     slope, aspect, _ = _compute_slope_aspect_f64(dem_raster, z_factor=z_factor)
 
     cos_i = math.cos(sz_rad) * np.cos(slope) + (
@@ -221,6 +215,7 @@ def topo_correct(
     mask: np.ndarray | None = None,
     z_factor: float = 1.0,
     out_path: str | Path | None = None,
+    cog: bool = False,
     overwrite: bool = True,
 ) -> RasterData:
     """Apply topographic illumination correction to a multi-band raster.
@@ -251,8 +246,10 @@ def topo_correct(
     z_factor : float, optional
         Vertical scaling factor for DEM gradients, by default ``1.0``.
     out_path : str | Path | None, optional
-        If provided, writes the corrected raster via
-        :func:`rsflow.io.write_raster`.
+        If provided, writes the corrected raster to disk.
+    cog : bool, optional
+        If ``True`` and ``out_path`` is provided, writes a Cloud-Optimized
+        GeoTIFF via :func:`rsflow.io.write_cog`, by default ``False``.
     overwrite : bool, optional
         Whether to overwrite an existing file at ``out_path``, by default ``True``.
 
@@ -262,6 +259,7 @@ def topo_correct(
         Topographically corrected 3D ``float32`` raster with updated profile
         metadata and preserved ``descriptions``.
     """
+    check_overwrite(out_path, overwrite)
     method_key = method.strip().lower()
     if method_key not in _VALID_METHODS:
         valid = ", ".join(sorted(_VALID_METHODS))
@@ -273,8 +271,8 @@ def topo_correct(
         raise ValueError(msg)
 
     sz_rad, sa_rad = _validate_solar_angles(sun_zenith, sun_azimuth)
-    src_raster = _load_raster(raster)
-    dem_raster = _load_raster(dem)
+    src_raster = load_raster(raster)
+    dem_raster = load_raster(dem)
 
     if (
         src_raster.height != dem_raster.height
@@ -405,14 +403,5 @@ def topo_correct(
         descriptions=src_raster.descriptions,
     )
 
-    if out_path is not None:
-        write_raster(
-            out_path,
-            result.data,
-            result.profile,
-            nodata=result.nodata,
-            descriptions=result.descriptions or None,
-            overwrite=overwrite,
-        )
-
+    save_raster_output(result, out_path, cog=cog, overwrite=overwrite)
     return result

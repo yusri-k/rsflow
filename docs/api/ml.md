@@ -1,6 +1,6 @@
 # `rsflow.ml`
 
-Vector sample extraction, spatial block cross-validation, model training, and memory-safe windowed raster inference.
+Vector sample extraction, Spatial Block Cross-Validation, model training, memory-safe windowed raster inference, independent map validation, windowed unsupervised clustering, and post-classification cleanup.
 
 ::: rsflow.ml
     options:

@@ -5,25 +5,19 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, TypeAlias
+from typing import Any
 
 import numpy as np
 from rasterio.enums import Resampling
 from rasterio.warp import reproject
 
-from rsflow.io import RasterData, read_raster, write_raster
-
-RasterInput: TypeAlias = str | Path | RasterData
-
-
-def _load_raster(raster: RasterInput) -> RasterData:
-    """Load a raster path or return an existing :class:`RasterData` instance."""
-    if isinstance(raster, RasterData):
-        return raster
-    if isinstance(raster, (str, Path)):
-        return read_raster(raster)
-    msg = f"Expected str, Path, or RasterData, got {type(raster).__name__}."
-    raise TypeError(msg)
+from rsflow._internal import (
+    RasterInput,
+    check_overwrite,
+    load_raster,
+    save_raster_output,
+)
+from rsflow.io import RasterData
 
 
 def _resolve_resampling(resampling: str | Resampling) -> Resampling:
@@ -118,6 +112,7 @@ def align_to_reference(
     resampling: str | Resampling = "bilinear",
     dst_nodata: int | float | None = None,
     out_path: str | Path | None = None,
+    cog: bool = False,
     overwrite: bool = True,
 ) -> RasterData:
     """Align a raster to match the CRS, transform, and dimensions of a reference.
@@ -137,8 +132,10 @@ def align_to_reference(
         Must be representable by ``source.data.dtype`` (for example, ``np.nan``
         raises :class:`ValueError` on integer rasters).
     out_path : str | Path | None, optional
-        If provided, writes the aligned raster to this path via
-        :func:`rsflow.io.write_raster`.
+        If provided, writes the aligned raster to this path.
+    cog : bool, optional
+        If ``True`` and ``out_path`` is provided, writes a Cloud-Optimized
+        GeoTIFF via :func:`rsflow.io.write_cog`, by default ``False``.
     overwrite : bool, optional
         Whether to overwrite an existing file at ``out_path``, by default ``True``.
 
@@ -148,9 +145,10 @@ def align_to_reference(
         Aligned 3D raster with ``crs``, ``transform``, ``height``, and ``width``
         matching ``reference`` while preserving ``source.descriptions``.
     """
+    check_overwrite(out_path, overwrite)
     resampling_enum = _resolve_resampling(resampling)
-    src_raster = _load_raster(source)
-    ref_raster = _load_raster(reference)
+    src_raster = load_raster(source)
+    ref_raster = load_raster(reference)
 
     if src_raster.crs is None:
         msg = "source raster must define a CRS before alignment."
@@ -235,16 +233,7 @@ def align_to_reference(
         descriptions=src_raster.descriptions,
     )
 
-    if out_path is not None:
-        write_raster(
-            out_path,
-            result.data,
-            result.profile,
-            nodata=result.nodata,
-            descriptions=result.descriptions or None,
-            overwrite=overwrite,
-        )
-
+    save_raster_output(result, out_path, cog=cog, overwrite=overwrite)
     return result
 
 
@@ -255,6 +244,7 @@ def align_rasters(
     resampling: str | Resampling | Sequence[str | Resampling] = "bilinear",
     dst_nodata: int | float | None = None,
     out_dir: str | Path | None = None,
+    cog: bool = False,
     overwrite: bool = True,
 ) -> list[RasterData]:
     """Align a sequence of rasters onto a single common reference grid.
@@ -276,6 +266,10 @@ def align_rasters(
     out_dir : str | Path | None, optional
         If provided, saves each aligned raster to a uniquely named GeoTIFF in
         this directory.
+    cog : bool, optional
+        If ``True`` and ``out_dir`` is provided, writes each aligned raster as
+        a Cloud-Optimized GeoTIFF via :func:`rsflow.io.write_cog`, by default
+        ``False``.
     overwrite : bool, optional
         Whether to overwrite existing files in ``out_dir``, by default ``True``.
 
@@ -303,7 +297,7 @@ def align_rasters(
             raise ValueError(msg)
         resampling_list = [_resolve_resampling(item) for item in raw_seq]
 
-    ref_raster = _load_raster(sources[0] if reference is None else reference)
+    ref_raster = load_raster(sources[0] if reference is None else reference)
     out_dir_path = Path(out_dir) if out_dir is not None else None
     used_names: set[str] = set()
 
@@ -321,6 +315,7 @@ def align_rasters(
             resampling=resampling_list[idx],
             dst_nodata=dst_nodata,
             out_path=target_path,
+            cog=cog,
             overwrite=overwrite,
         )
         aligned_list.append(aligned)

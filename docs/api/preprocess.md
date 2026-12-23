@@ -1,6 +1,6 @@
 # `rsflow.preprocess`
 
-Multi-raster spatial alignment, cloud/shadow masking, surface reflectance scaling, and topographic illumination correction.
+Multi-raster alignment, clipping, mosaicking, stacking, cloud-free compositing, cloud/shadow masking, reflectance scaling, topographic correction, safe AST band math, normalization, windowed PCA, radiometric matching, change detection (CVA & thematic), zonal statistics, and focal texture statistics.
 
 ::: rsflow.preprocess
     options:

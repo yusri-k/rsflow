@@ -56,7 +56,7 @@ nav:
   - Getting Started: getting-started.md
   - User Guide:
       - I/O & Cloud-Optimized GeoTIFF: guide/io.md
-      - Preprocessing & Topographic Correction: guide/preprocess.md
+      - Preprocessing & Analysis: guide/preprocess.md
       - Spatial-Aware Machine Learning: guide/ml.md
   - API Reference:
       - rsflow.io: api/io.md

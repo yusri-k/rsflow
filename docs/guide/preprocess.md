@@ -1,6 +1,6 @@
-# Preprocessing & Topographic Correction
+# Preprocessing & Analysis
 
-The `rsflow.preprocess` module covers multi-sensor raster alignment, cloud/shadow masking, physical surface reflectance scaling, and vectorized terrain illumination correction.
+The `rsflow.preprocess` module provides a complete, vectorized preprocessing and spatial analysis toolkit: multi-sensor alignment, cloud/shadow masking, reflectance scaling, topographic correction, safe AST band math, normalization and windowed PCA, radiometric histogram matching, Change Vector Analysis and thematic change matrices, ROI clipping and mosaicking, layer stacking, cloud-free temporal compositing, zonal statistics, and focal texture statistics—all with consistent `cog=True` export support.
 
 ## Multi-Raster Alignment
 

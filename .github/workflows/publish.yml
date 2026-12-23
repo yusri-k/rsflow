@@ -1,0 +1,88 @@
+name: Publish to PyPI
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build:
+    name: Build and verify distributions
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install package, dev tools, and twine
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+          pip install twine
+
+      - name: Verify tag matches package version
+        shell: bash
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          python - "$TAG_VERSION" <<'PY'
+          import sys
+          import tomllib
+          from pathlib import Path
+
+          import rsflow
+
+          tag_version = sys.argv[1]
+          pyproject = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
+          toml_version = pyproject["project"]["version"]
+          pkg_version = rsflow.__version__
+
+          print(f"Tag version:     {tag_version}")
+          print(f"pyproject.toml:  {toml_version}")
+          print(f"rsflow.__version__: {pkg_version}")
+
+          if not (tag_version == toml_version == pkg_version):
+              raise SystemExit(
+                  f"Version mismatch: tag={tag_version!r}, "
+                  f"pyproject.toml={toml_version!r}, "
+                  f"rsflow.__version__={pkg_version!r}"
+              )
+          PY
+
+      - name: Run test suite
+        run: pytest
+
+      - name: Build sdist and wheel
+        run: python -m build
+
+      - name: Check distributions with twine
+        run: twine check dist/*
+
+      - name: Upload distribution artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-package-distributions
+          path: dist/
+
+  publish:
+    name: Publish distributions to PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/rsflow
+    permissions:
+      id-token: write
+    steps:
+      - name: Download distribution artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: python-package-distributions
+          path: dist/
+
+      - name: Publish package to PyPI via Trusted Publishing
+        uses: pypa/gh-action-pypi-publish@release/v1

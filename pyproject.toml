@@ -4,13 +4,36 @@ build-backend = "hatchling.build"
 
 [project]
 name = "rsflow"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "Lightweight, cloud-native Python toolkit for remote sensing preprocessing and spatial-aware machine learning."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [
     { name = "Yusri Khoirurrizqi" },
+]
+keywords = [
+    "remote-sensing",
+    "geospatial",
+    "gis",
+    "raster",
+    "cog",
+    "machine-learning",
+    "topographic-correction",
+    "spatial-cv",
+    "earth-observation",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: GIS",
+    "Typing :: Typed",
 ]
 dependencies = [
     "numpy>=1.24",
@@ -42,6 +65,7 @@ Homepage = "https://github.com/yusri-k/rsflow"
 Documentation = "https://yusri-k.github.io/rsflow/"
 Repository = "https://github.com/yusri-k/rsflow"
 Issues = "https://github.com/yusri-k/rsflow/issues"
+Changelog = "https://github.com/yusri-k/rsflow/blob/main/CHANGELOG.md"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/rsflow"]

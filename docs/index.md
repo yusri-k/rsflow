@@ -2,7 +2,12 @@
 
 **Lightweight, cloud-native Python toolkit for remote sensing preprocessing and spatial-aware machine learning**, inspired by R's `RStoolbox`.
 
+[![PyPI](https://img.shields.io/pypi/v/rsflow)](https://pypi.org/project/rsflow/)
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/yusri-k/rsflow/blob/main/examples/quickstart_colab.ipynb)
+
+```bash
+pip install rsflow
+```
 
 ---
 

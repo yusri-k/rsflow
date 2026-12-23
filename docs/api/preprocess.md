@@ -19,3 +19,5 @@ Multi-raster spatial alignment, cloud/shadow masking, surface reflectance scalin
         - normalize_raster
         - PCAResult
         - raster_pca
+        - hist_match
+        - change_vector_analysis

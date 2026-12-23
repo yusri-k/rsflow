@@ -14,3 +14,5 @@ Multi-raster spatial alignment, cloud/shadow masking, surface reflectance scalin
         - compute_slope_aspect
         - compute_illumination
         - topo_correct
+        - band_math
+        - normalized_difference

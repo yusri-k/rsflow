@@ -1,6 +1,7 @@
 """Remote sensing preprocessing utilities such as alignment and corrections."""
 
 from rsflow.preprocess.align import align_rasters, align_to_reference
+from rsflow.preprocess.calc import band_math, normalized_difference
 from rsflow.preprocess.mask import (
     apply_mask,
     mask_landsat_qa,
@@ -23,4 +24,6 @@ __all__ = [
     "mask_sentinel2_scl",
     "mask_landsat_qa",
     "scale_reflectance",
+    "band_math",
+    "normalized_difference",
 ]

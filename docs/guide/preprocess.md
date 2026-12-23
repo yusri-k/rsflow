@@ -207,5 +207,35 @@ cva = rf.preprocess.change_vector_analysis(
 print(cva.descriptions)  # ('magnitude', 'angle', 'change_mask')
 ```
 
+---
+
+## Spatial Clipping & Mosaicking
+
+- **`clip_raster`**: Crops and/or masks a raster to an AOI vector (file path, `GeoDataFrame`, or `shapely` geometry) with automatic CRS reprojection, `crop=True`/`False`, `invert=True` (mask inside geometry), safe `float32` + `NaN` promotion for integer rasters without NoData, and optional COG export.
+- **`mosaic_rasters`**: Combines multiple tiles across differing CRSs onto a unified grid with five overlap blending strategies (`"first"`, `"last"`, `"min"`, `"max"`, `"mean"`), optional radiometric harmonization (`match_hist=True`), and GeoTIFF / COG export.
+
+```python
+import rsflow as rf
+
+# Seamless mosaic with histogram matching and COG output
+mosaic = rf.preprocess.mosaic_rasters(
+    ["tile_west.tif", "tile_east.tif"],
+    method="mean",
+    match_hist=True,
+    out_path="outputs/mosaic_cog.tif",
+    cog=True,
+)
+
+# Subset the mosaic to an AOI polygon (auto-reprojected to raster CRS)
+clipped = rf.preprocess.clip_raster(
+    mosaic,
+    "study_area.gpkg",
+    crop=True,
+    out_path="outputs/study_area_cog.tif",
+    cog=True,
+)
+```
+
+
 
 

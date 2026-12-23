@@ -22,6 +22,7 @@ from rsflow.preprocess.topo import (
     topo_correct,
 )
 from rsflow.preprocess.transform import PCAResult, normalize_raster, raster_pca
+from rsflow.preprocess.zonal import zonal_stats
 
 __all__ = [
     "align_to_reference",
@@ -46,4 +47,5 @@ __all__ = [
     "mosaic_rasters",
     "stack_rasters",
     "temporal_composite",
+    "zonal_stats",
 ]

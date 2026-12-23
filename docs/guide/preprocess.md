@@ -314,6 +314,43 @@ lc_areas = rf.preprocess.zonal_stats(
 print(lc_areas[["lc_count", "lc_majority", "lc_class_forest_ha"]])
 ```
 
+---
+
+## Focal Statistics & Local Texture (`focal_stats`)
+
+Compute NoData-safe C-speed moving-window statistics (`"mean"`, `"std"`, `"var"`, `"min"`, `"max"`, `"range"`, `"sum"`, `"median"`) across square or circular footprints without NaN bleeding from clouds or borders:
+
+- **Feature engineering (`append=True`):** Extract local texture layers (e.g., NIR 5×5 mean & standard deviation, or DEM local relief) and append them directly onto the input raster stack for ML modeling.
+- **NoData gap-filling (`preserve_nodata=False`):** Fill small isolated NoData holes using valid neighborhood statistics while requiring at least `min_valid` valid neighbors.
+
+```python
+import rsflow as rf
+
+# 1. Append 5x5 circular NIR texture features directly onto a multispectral stack
+s2_texture = rf.preprocess.focal_stats(
+    s2_topo,
+    stats=("mean", "std", "range"),
+    size=5,
+    shape="circle",
+    bands=["B8"],
+    append=True,
+    out_path="outputs/s2_texture_cog.tif",
+    cog=True,
+)
+print(s2_texture.descriptions)
+# ('B4', 'B8', 'B11', 'B8_mean_5x5', 'B8_std_5x5', 'B8_range_5x5')
+
+# 2. Gap-fill isolated NoData holes using a 3x3 local median
+dem_filled = rf.preprocess.focal_stats(
+    "dem_with_holes.tif",
+    stats="median",
+    size=3,
+    min_valid=3,
+    preserve_nodata=False,
+)
+```
+
+
 
 
 

@@ -9,6 +9,7 @@ from rsflow.preprocess.change import (
     thematic_change,
 )
 from rsflow.preprocess.composite import stack_rasters, temporal_composite
+from rsflow.preprocess.focal import focal_stats
 from rsflow.preprocess.mask import (
     apply_mask,
     mask_landsat_qa,
@@ -48,4 +49,5 @@ __all__ = [
     "stack_rasters",
     "temporal_composite",
     "zonal_stats",
+    "focal_stats",
 ]

@@ -39,6 +39,7 @@ docs = [
 
 [project.urls]
 Homepage = "https://github.com/yusri-k/rsflow"
+Documentation = "https://yusri-k.github.io/rsflow/"
 Repository = "https://github.com/yusri-k/rsflow"
 Issues = "https://github.com/yusri-k/rsflow/issues"
 

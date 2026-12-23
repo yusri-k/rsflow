@@ -1,0 +1,16 @@
+# `rsflow.preprocess`
+
+Multi-raster spatial alignment, cloud/shadow masking, surface reflectance scaling, and topographic illumination correction.
+
+::: rsflow.preprocess
+    options:
+      members:
+        - align_to_reference
+        - align_rasters
+        - apply_mask
+        - mask_sentinel2_scl
+        - mask_landsat_qa
+        - scale_reflectance
+        - compute_slope_aspect
+        - compute_illumination
+        - topo_correct

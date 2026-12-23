@@ -253,6 +253,36 @@ clipped = rf.preprocess.clip_raster(
 )
 ```
 
+---
+
+## Layer Stacking & Temporal Compositing
+
+- **`stack_rasters`**: Concatenates separate single- or multi-band layers (e.g., optical bands, DEM, spectral indices) along the band axis with optional `align=True`, mixed-dtype & NoData harmonization, custom `band_names`, and COG export.
+- **`temporal_composite`**: Builds cloud-free multi-date composites per band (`"median"`, `"mean"`, `"min"`, `"max"`, `"std"`, or `"percentile"`) while ignoring NoData/cloud-masked pixels and keeping persistently cloudy pixels as NoData without NumPy all-NaN warnings.
+
+```python
+import rsflow as rf
+
+# 1. Build a cloud-free seasonal median composite across cloud-masked dates
+s2_comp = rf.preprocess.temporal_composite(
+    ["s2_jan.tif", "s2_feb.tif", "s2_mar.tif", "s2_apr.tif"],
+    method="median",
+    align=True,
+    out_path="outputs/s2_median_cog.tif",
+    cog=True,
+)
+
+# 2. Stack spectral composite, DEM, and custom indices into one ML feature cube
+feature_stack = rf.preprocess.stack_rasters(
+    [s2_comp, "dem_30m.tif", "ndvi.tif"],
+    align=True,
+    resampling=["bilinear", "bilinear", "bilinear"],
+    out_path="outputs/feature_stack_cog.tif",
+    cog=True,
+)
+```
+
+
 
 
 

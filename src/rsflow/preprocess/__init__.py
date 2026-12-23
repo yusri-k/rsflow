@@ -8,6 +8,7 @@ from rsflow.preprocess.change import (
     hist_match,
     thematic_change,
 )
+from rsflow.preprocess.composite import stack_rasters, temporal_composite
 from rsflow.preprocess.mask import (
     apply_mask,
     mask_landsat_qa,
@@ -43,4 +44,6 @@ __all__ = [
     "thematic_change",
     "clip_raster",
     "mosaic_rasters",
+    "stack_rasters",
+    "temporal_composite",
 ]

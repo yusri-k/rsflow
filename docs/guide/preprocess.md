@@ -108,3 +108,44 @@ s2_topo = rf.preprocess.topo_correct(
     out_path="s2_topo.tif",
 )
 ```
+
+---
+
+## Flexible Band Math
+
+Rather than locking users into a rigid list of hard-coded spectral indices, `rsflow.preprocess` provides universal vectorized band algebra via `band_math` and `normalized_difference`.
+
+- **Safe AST evaluation (no `eval()`):** String expressions are parsed with `ast.parse(..., mode="eval")` and evaluated against a strict whitelist of numeric operators, comparisons, and NumPy math functions (`abs`, `sqrt`, `log`, `log10`, `log1p`, `exp`, `power`, `clip`, `minimum`, `maximum`, `where`, trigonometric functions, `floor`, `ceil`, `round`).
+- **Automatic band namespace:** Bands are accessible by positional aliases (`b1`, `b2`, ...), valid identifier `raster.descriptions` (e.g., `B4`, `B8`, `HH`, `HV`), or custom `bands={alias: index_or_name}` mappings.
+- **NoData & zero-division safety:** Division by zero, negative logarithms/roots, and NoData pixels inside `where(...)` cleanly propagate to `nodata` without spurious warnings.
+
+```python
+import rsflow as rf
+
+# 1. Optical feature engineering with expression chaining + append=True
+s2_features = rf.preprocess.band_math(
+    s2_topo,
+    {
+        "ndvi": "(B8 - B4) / (B8 + B4)",
+        "nbr": "(B8 - B11) / (B8 + B11)",
+        "veg_mask": "where((ndvi > 0.3) & (B8 > 0.2), ndvi, 0.0)",
+    },
+    append=True,
+    clip=(-1.0, 1.0),
+)
+
+# 2. Works seamlessly for SAR dual-pol rasters (HH, HV)
+sar_features = rf.preprocess.band_math(
+    "alos_palsar.tif",
+    {
+        "rvi": "4 * HV / (HH + HV)",
+        "ratio_db": "10 * log10(HV / HH)",
+    },
+)
+
+# 3. Quick normalized difference helper: (A - B) / (A + B)
+nd = rf.preprocess.normalized_difference(
+    s2_topo, "B8", "B4", name="NDVI", clip=(-1.0, 1.0)
+)
+```
+

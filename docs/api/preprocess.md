@@ -16,3 +16,6 @@ Multi-raster spatial alignment, cloud/shadow masking, surface reflectance scalin
         - topo_correct
         - band_math
         - normalized_difference
+        - normalize_raster
+        - PCAResult
+        - raster_pca

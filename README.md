@@ -22,7 +22,7 @@ An ergonomic, lightweight Python toolkit for remote sensing preprocessing and sp
 | Module | Purpose | Public API |
 | :--- | :--- | :--- |
 | **`rsflow.io`** | GeoTIFF & COG I/O + lazy `xarray` bridge | `RasterData`, `read_raster`, `write_raster`, `write_cog`, `is_cog`, `to_xarray`, `from_xarray` |
-| **`rsflow.preprocess`** | Multi-raster alignment, masking, scaling, terrain correction & band math | `align_to_reference`, `align_rasters`, `apply_mask`, `mask_sentinel2_scl`, `mask_landsat_qa`, `scale_reflectance`, `compute_slope_aspect`, `compute_illumination`, `topo_correct`, `band_math`, `normalized_difference` |
+| **`rsflow.preprocess`** | Alignment, masking, scaling, terrain correction, band math, normalization & PCA | `align_to_reference`, `align_rasters`, `apply_mask`, `mask_sentinel2_scl`, `mask_landsat_qa`, `scale_reflectance`, `compute_slope_aspect`, `compute_illumination`, `topo_correct`, `band_math`, `normalized_difference`, `normalize_raster`, `PCAResult`, `raster_pca` |
 | **`rsflow.ml`** | Sample extraction, Spatial Block CV, training, windowed prediction, map validation & clustering | `SampleData`, `extract_samples`, `spatial_block_groups`, `spatial_block_cv`, `compute_metrics`, `RasterModel`, `fit_from_vector`, `predict_to_raster`, `ValidationResult`, `validate_map`, `ClusterResult`, `unsupervised_cluster` |
 
 ## Installation

@@ -2,6 +2,7 @@
 
 An ergonomic, lightweight Python toolkit for remote sensing preprocessing and spatial-aware machine learning, inspired by R's `RStoolbox`.
 
+[![PyPI](https://img.shields.io/pypi/v/rsflow)](https://pypi.org/project/rsflow/)
 [![CI](https://github.com/yusri-k/rsflow/actions/workflows/ci.yml/badge.svg)](https://github.com/yusri-k/rsflow/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/badge/docs-MkDocs%20Material-009688?logo=materialformkdocs&logoColor=white)](https://yusri-k.github.io/rsflow/)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white)](https://www.python.org/downloads/)
@@ -27,16 +28,22 @@ An ergonomic, lightweight Python toolkit for remote sensing preprocessing and sp
 
 ## Installation
 
-Install directly from GitHub (`v0.1.0.dev0`):
+Install `rsflow` from PyPI:
 
 ```bash
-pip install "git+https://github.com/yusri-k/rsflow.git"
+pip install rsflow
 ```
 
 With optional `xarray` / `rioxarray` interoperability:
 
 ```bash
-pip install "rsflow[xarray] @ git+https://github.com/yusri-k/rsflow.git"
+pip install "rsflow[xarray]"
+```
+
+Or install the latest development version from GitHub:
+
+```bash
+pip install "git+https://github.com/yusri-k/rsflow.git"
 ```
 
 For local development, testing, and building documentation:

@@ -7,7 +7,7 @@
 ### Core package
 
 ```bash
-pip install "git+https://github.com/yusri-k/rsflow.git"
+pip install rsflow
 ```
 
 ### Optional `xarray` interoperability
@@ -15,7 +15,13 @@ pip install "git+https://github.com/yusri-k/rsflow.git"
 `xarray` and `rioxarray` are lazy-imported optional extras:
 
 ```bash
-pip install "rsflow[xarray] @ git+https://github.com/yusri-k/rsflow.git"
+pip install "rsflow[xarray]"
+```
+
+### Latest development version (GitHub)
+
+```bash
+pip install "git+https://github.com/yusri-k/rsflow.git"
 ```
 
 ### Development & documentation setup

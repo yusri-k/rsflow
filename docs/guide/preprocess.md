@@ -182,4 +182,30 @@ pca_res = rf.preprocess.raster_pca(
 print(pca_res.summary())
 ```
 
+---
+
+## Multi-Temporal & Radiometric Matching
+
+- **`hist_match`**: Performs exact empirical CDF matching per band to radiometrically harmonize multi-date scenes or adjacent tiles (the source and reference do not need to share the same dimensions, CRS, or transform).
+- **`change_vector_analysis`**: Computes Change Vector Analysis (CVA) between two dates (`t1` and `t2`) across 2 or more bands—producing Euclidean `magnitude`, change direction `angle` in `[0°, 360°)` for 2-band comparisons, and an optional binary `change_mask` when `threshold` is given (with optional `auto_align=True`).
+
+```python
+import rsflow as rf
+
+# 1. Radiometrically match t2 onto t1 before change detection
+t2_matched = rf.preprocess.hist_match("s2_2025.tif", "s2_2020.tif")
+
+# 2. 2-band Change Vector Analysis with automatic alignment and threshold mask
+cva = rf.preprocess.change_vector_analysis(
+    "s2_2020.tif",
+    t2_matched,
+    bands=("B4", "B8"),
+    threshold=0.25,
+    auto_align=True,
+    out_path="outputs/cva_2020_2025.tif",
+)
+print(cva.descriptions)  # ('magnitude', 'angle', 'change_mask')
+```
+
+
 

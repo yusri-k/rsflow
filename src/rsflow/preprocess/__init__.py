@@ -2,6 +2,7 @@
 
 from rsflow.preprocess.align import align_rasters, align_to_reference
 from rsflow.preprocess.calc import band_math, normalized_difference
+from rsflow.preprocess.change import change_vector_analysis, hist_match
 from rsflow.preprocess.mask import (
     apply_mask,
     mask_landsat_qa,
@@ -30,4 +31,6 @@ __all__ = [
     "normalize_raster",
     "PCAResult",
     "raster_pca",
+    "hist_match",
+    "change_vector_analysis",
 ]

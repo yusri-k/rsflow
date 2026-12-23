@@ -207,6 +207,23 @@ cva = rf.preprocess.change_vector_analysis(
 print(cva.descriptions)  # ('magnitude', 'angle', 'change_mask')
 ```
 
+### Thematic Change Detection & Transition Matrices (`thematic_change`)
+
+Compare two integer classification maps (`t1` → `t2`) to compute a vectorized `(K, K)` pixel transition matrix, automatic hectare area matrix for projected CRSs (`area_matrix_ha`), structured transition records, and a 2-band `int32` output raster (`("transition_code", "changed")`) with optional COG export:
+
+```python
+change = rf.preprocess.thematic_change(
+    "landcover_2020.tif",
+    "landcover_2025.tif",
+    class_names={1: "Forest", 2: "Shrub", 3: "Open"},
+    auto_align=True,  # aligns t2 via nearest resampling if grids differ
+    out_path="outputs/thematic_change_cog.tif",
+    cog=True,
+)
+print(change.summary())
+print(change.code_to_transition)  # e.g. {103: (1, 3), ...}
+```
+
 ---
 
 ## Spatial Clipping & Mosaicking

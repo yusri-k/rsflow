@@ -11,8 +11,13 @@ from rasterio.transform import from_origin
 from scipy.stats import spearmanr
 
 import rsflow as rf
-from rsflow.io import RasterData, read_raster
-from rsflow.preprocess import change_vector_analysis, hist_match
+from rsflow.io import RasterData, is_cog, read_raster
+from rsflow.preprocess import (
+    ThematicChangeResult,
+    change_vector_analysis,
+    hist_match,
+    thematic_change,
+)
 
 
 def _make_raster(
@@ -21,10 +26,11 @@ def _make_raster(
     origin_x: float = 400_000.0,
     origin_y: float = 9_200_000.0,
     res: float = 10.0,
+    crs: CRS | None = None,
     nodata: int | float | None = -9999.0,
     descriptions: tuple[str | None, ...] = (),
 ) -> RasterData:
-    crs = CRS.from_epsg(32749)
+    resolved_crs = CRS.from_epsg(32749) if crs is None else crs
     transform = from_origin(origin_x, origin_y, res, res)
     profile = {
         "driver": "GTiff",
@@ -33,13 +39,13 @@ def _make_raster(
         "width": int(data.shape[2]),
         "height": int(data.shape[1]),
         "count": int(data.shape[0]),
-        "crs": crs,
+        "crs": resolved_crs,
         "transform": transform,
     }
     return RasterData(
         data=data,
         profile=profile,
-        crs=crs,
+        crs=resolved_crs,
         transform=transform,
         nodata=nodata,
         descriptions=descriptions,
@@ -263,5 +269,156 @@ def test_cva_validation_errors() -> None:
         change_vector_analysis(r2b, r3b)
 
 
+def test_thematic_change_matrix_area_codes_and_summary(tmp_path: Path) -> None:
+    """Verify transition matrix, hectare areas, codes, nodata, COG, and summary."""
+    nodata = -9999
+    # 10x10 at 10 m resolution -> 0.01 ha per pixel
+    t1_arr = np.ones((1, 10, 10), dtype=np.int32)
+    t1_arr[0, 5:8, :] = 2  # 30 px of Shrub
+    t1_arr[0, 8:10, :] = 3  # 20 px of Open
+    # 4 nodata pixels: 2 in t1, 2 in t2
+    t1_arr[0, 0, 0:2] = nodata
+
+    t2_arr = t1_arr.copy()
+    t2_arr[0, 0, 0:2] = 1  # Still invalid jointly because t1 has nodata
+    t2_arr[0, 0, 2:4] = nodata  # 2 additional nodata pixels in t2
+    # Forest (1) -> Open (3): 10 pixels (row 1)
+    t2_arr[0, 1, :] = 3
+    # Shrub (2) -> Forest (1): 5 pixels (row 5, cols 0..4)
+    t2_arr[0, 5, :5] = 1
+
+    r1 = _make_raster(t1_arr, res=10.0, nodata=nodata)
+    r2 = _make_raster(t2_arr, res=10.0, nodata=nodata)
+    r1_orig = r1.data.copy()
+    r2_orig = r2.data.copy()
+
+    names = {1: "Forest", 2: "Shrub", 3: "Open"}
+    out_cog = tmp_path / "change" / "thematic_cog.tif"
+    res = thematic_change(
+        r1,
+        r2,
+        class_names=names,
+        nodata=nodata,
+        out_path=out_cog,
+        cog=True,
+    )
+
+    assert isinstance(res, ThematicChangeResult)
+    np.testing.assert_array_equal(r1.data, r1_orig)
+    np.testing.assert_array_equal(r2.data, r2_orig)
+
+    assert res.classes == (1, 2, 3)
+    assert res.class_names == names
+    assert res.total_valid_pixels == 96
+    assert res.changed_pixels == 15
+    assert res.change_fraction == pytest.approx(15 / 96)
+
+    # Expected transition matrix:
+    # Forest(1): 50 total - 4 nodata = 46 valid -> 36 stayed 1, 10 became 3
+    # Shrub(2):  30 valid -> 5 became 1, 25 stayed 2
+    # Open(3):   20 valid -> 20 stayed 3
+    expected_tm = np.array(
+        [
+            [36, 0, 10],
+            [5, 25, 0],
+            [0, 0, 20],
+        ],
+        dtype=np.int64,
+    )
+    np.testing.assert_array_equal(res.transition_matrix, expected_tm)
+    assert res.area_matrix_ha is not None
+    np.testing.assert_allclose(res.area_matrix_ha, expected_tm * 0.01, rtol=1e-7)
+
+    # Readable decimal codes: 1 -> 3 is 103, 2 -> 1 is 201, 1 -> 1 is 101
+    assert res.code_to_transition[103] == (1, 3)
+    assert res.code_to_transition[201] == (2, 1)
+    assert res.code_to_transition[101] == (1, 1)
+
+    assert res.raster.shape == (2, 10, 10)
+    assert res.raster.data.dtype == np.int32
+    assert res.raster.descriptions == ("transition_code", "changed")
+    assert np.all(res.raster.data[0, 1, :] == 103)
+    assert np.all(res.raster.data[1, 1, :] == 1)
+    assert np.all(res.raster.data[1, 8:10, :] == 0)
+    # All 4 nodata pixels preserved across both output bands
+    assert np.all(res.raster.data[:, 0, 0:4] == nodata)
+
+    # Summary contains class names and hectare unit
+    txt = res.summary()
+    assert "Forest" in txt
+    assert "Shrub" in txt
+    assert "Open" in txt
+    assert "ha" in txt
+
+    # COG verification & overwrite=False
+    assert out_cog.exists()
+    assert is_cog(out_cog)
+    reloaded = read_raster(out_cog)
+    np.testing.assert_array_equal(reloaded.data, res.raster.data)
+
+    with pytest.raises(FileExistsError):
+        thematic_change(r1, r2, out_path=out_cog, overwrite=False)
+
+
+def test_thematic_change_geographic_auto_align_negative_and_errors() -> None:
+    """Verify geographic CRS, auto_align, negative codes, and validation errors."""
+    # Geographic CRS -> area_matrix_ha is None
+    g1 = _make_raster(
+        np.ones((1, 6, 6), dtype=np.int16),
+        origin_x=113.0,
+        origin_y=-1.0,
+        res=0.001,
+        crs=CRS.from_epsg(4326),
+        nodata=-9999,
+    )
+    g2_arr = np.ones((1, 6, 6), dtype=np.int16)
+    g2_arr[0, :2, :] = 2
+    g2 = _make_raster(
+        g2_arr,
+        origin_x=113.0,
+        origin_y=-1.0,
+        res=0.001,
+        crs=CRS.from_epsg(4326),
+        nodata=-9999,
+    )
+    geo_res = thematic_change(g1, g2)
+    assert geo_res.area_matrix_ha is None
+    assert geo_res.changed_pixels == 12
+    assert "Area (ha)" not in geo_res.summary()
+
+    # Grid mismatch -> error when auto_align=False, integer-preserving nearest when True
+    p1 = _make_raster(np.ones((1, 8, 8), dtype=np.int16), res=10.0, nodata=-9999)
+    p2_coarse = _make_raster(
+        np.full((1, 4, 4), 2, dtype=np.int16), res=20.0, nodata=-9999
+    )
+    with pytest.raises(ValueError, match="auto_align"):
+        thematic_change(p1, p2_coarse, auto_align=False)
+
+    aligned_res = thematic_change(p1, p2_coarse, auto_align=True)
+    assert aligned_res.classes == (1, 2)
+    assert aligned_res.changed_pixels == 64
+    assert aligned_res.raster.shape == (2, 8, 8)
+
+    # Negative class codes -> safe sequential fallback without colliding with nodata
+    neg1 = _make_raster(np.full((1, 4, 4), -2, dtype=np.int16), nodata=-9999)
+    neg2_arr = np.full((1, 4, 4), -2, dtype=np.int16)
+    neg2_arr[0, :2, :] = 5
+    neg2 = _make_raster(neg2_arr, nodata=-9999)
+    neg_res = thematic_change(neg1, neg2, nodata=1)
+    assert neg_res.classes == (-2, 5)
+    assert 1 not in neg_res.code_to_transition
+    assert set(neg_res.code_to_transition.values()) == {(-2, -2), (-2, 5)}
+
+    # Float raster rejected with clear ValueError
+    flt = _make_raster(np.ones((1, 4, 4), dtype=np.float32), nodata=-9999.0)
+    with pytest.raises(ValueError, match="integer categorical rasters"):
+        thematic_change(flt, p1)
+
+
 def test_preprocess_change_exports() -> None:
-    assert {"hist_match", "change_vector_analysis"}.issubset(set(rf.preprocess.__all__))
+    assert {
+        "hist_match",
+        "change_vector_analysis",
+        "ThematicChangeResult",
+        "thematic_change",
+    }.issubset(set(rf.preprocess.__all__))

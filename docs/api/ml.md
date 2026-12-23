@@ -17,3 +17,5 @@ Vector sample extraction, spatial block cross-validation, model training, and me
         - validate_map
         - ClusterResult
         - unsupervised_cluster
+        - sieve_classes
+        - majority_filter

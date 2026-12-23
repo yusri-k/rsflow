@@ -9,6 +9,7 @@ from rsflow.preprocess.mask import (
     mask_sentinel2_scl,
     scale_reflectance,
 )
+from rsflow.preprocess.spatial import clip_raster, mosaic_rasters
 from rsflow.preprocess.topo import (
     compute_illumination,
     compute_slope_aspect,
@@ -33,4 +34,6 @@ __all__ = [
     "raster_pca",
     "hist_match",
     "change_vector_analysis",
+    "clip_raster",
+    "mosaic_rasters",
 ]

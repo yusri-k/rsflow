@@ -2,18 +2,23 @@
 
 from __future__ import annotations
 
-import math
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Literal, TypeAlias
+from typing import Any, Literal
 
 import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
 from scipy.ndimage import convolve, maximum_filter, minimum_filter
 
-from rsflow.io import RasterData, read_raster, write_cog, write_raster
-
-RasterInput: TypeAlias = str | Path | RasterData
+from rsflow._internal import (
+    RasterInput,
+    check_overwrite,
+    extract_band_valid_mask,
+    load_raster,
+    resolve_band_indices,
+    save_raster_output,
+)
+from rsflow.io import RasterData
 
 _FOCAL_STATS = frozenset({"mean", "std", "var", "min", "max", "range", "sum", "median"})
 _MEDIAN_ROW_CHUNK = 256
@@ -77,92 +82,6 @@ def _normalize_stats(stats: str | Sequence[str]) -> list[str]:
             seen.add(name)
 
     return normalized
-
-
-def _resolve_band_indices(
-    raster: RasterData,
-    bands: Sequence[int | str] | None,
-) -> list[int]:
-    """Resolve 1-based band indices or case-insensitive names to 0-based indices."""
-    if bands is None:
-        return list(range(raster.count))
-    if isinstance(bands, (str, bytes)):
-        msg = "bands must be a sequence of 1-based ints or band names, not str."
-        raise TypeError(msg)
-
-    band_list = list(bands)
-    if not band_list:
-        msg = "bands sequence must not be empty."
-        raise ValueError(msg)
-
-    indices: list[int] = []
-    for item in band_list:
-        if isinstance(item, bool):
-            msg = "Band selector must be a 1-based int or band name str, not bool."
-            raise ValueError(msg)
-        if isinstance(item, int):
-            if item < 1 or item > raster.count:
-                msg = (
-                    f"Band index {item} is out of bounds for raster "
-                    f"with {raster.count} bands."
-                )
-                raise ValueError(msg)
-            indices.append(item - 1)
-        elif isinstance(item, str):
-            needle = item.strip().lower()
-            matched: int | None = None
-            for idx, desc in enumerate(raster.descriptions):
-                if (
-                    idx < raster.count
-                    and isinstance(desc, str)
-                    and desc.strip().lower() == needle
-                ):
-                    matched = idx
-                    break
-            if matched is None and needle.startswith("b") and needle[1:].isdigit():
-                pos = int(needle[1:])
-                if 1 <= pos <= raster.count:
-                    matched = pos - 1
-            if matched is None:
-                avail = [
-                    d for d in raster.descriptions if isinstance(d, str) and d.strip()
-                ]
-                msg = (
-                    f"Unknown band name {item!r}. Available descriptions: {avail!r} "
-                    f"(count={raster.count})."
-                )
-                raise ValueError(msg)
-            indices.append(matched)
-        else:
-            msg = f"Band selector must be int or str, got {type(item).__name__}."
-            raise TypeError(msg)
-
-    return indices
-
-
-def _extract_band_valid(
-    raster: RasterData,
-    band_idx0: int,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Extract a 2D float64 band array and 2D boolean valid-pixel mask."""
-    band = raster.data[band_idx0]
-    if isinstance(band, np.ma.MaskedArray):
-        raw = np.asarray(band.data)
-        invalid = np.array(np.ma.getmaskarray(band), dtype=bool, copy=True)
-    else:
-        raw = np.asarray(band)
-        invalid = np.zeros(raw.shape, dtype=bool)
-
-    band_f64 = raw.astype(np.float64, copy=True)
-    invalid |= ~np.isfinite(band_f64)
-
-    nodata = raster.nodata
-    if nodata is not None and not (
-        isinstance(nodata, (float, np.floating)) and math.isnan(float(nodata))
-    ):
-        invalid |= raw == nodata
-
-    return band_f64, ~invalid
 
 
 def _compute_chunked_median(
@@ -261,9 +180,7 @@ def focal_stats(
         ``"{band_label}_{stat}_{size}x{size}"`` (plus original bands when
         ``append=True``).
     """
-    if out_path is not None and not overwrite and Path(out_path).exists():
-        msg = f"Output file already exists and overwrite=False: {out_path}"
-        raise FileExistsError(msg)
+    check_overwrite(out_path, overwrite)
 
     stat_list = _normalize_stats(stats)
     footprint = _build_footprint(size, shape)
@@ -279,15 +196,8 @@ def focal_stats(
         )
         raise ValueError(msg)
 
-    if isinstance(raster, RasterData):
-        src = raster
-    elif isinstance(raster, (str, Path)):
-        src = read_raster(raster)
-    else:
-        msg = f"Expected str, Path, or RasterData, got {type(raster).__name__}."
-        raise TypeError(msg)
-
-    selected_indices = _resolve_band_indices(src, bands)
+    src = load_raster(raster)
+    selected_indices = resolve_band_indices(src, bands)
 
     if nodata is not None:
         effective_nodata = float(nodata)
@@ -302,7 +212,7 @@ def focal_stats(
 
     if append:
         for idx0 in range(src.count):
-            orig_f64, orig_valid = _extract_band_valid(src, idx0)
+            orig_f64, orig_valid = extract_band_valid_mask(src, idx0)
             orig_f32 = orig_f64.astype(np.float32)
             orig_f32[~orig_valid] = nodata_f32
             out_bands.append(orig_f32)
@@ -332,7 +242,7 @@ def focal_stats(
             else f"band_{idx0 + 1}"
         )
 
-        band_f64, valid_mask = _extract_band_valid(src, idx0)
+        band_f64, valid_mask = extract_band_valid_mask(src, idx0)
         count_valid = np.rint(
             convolve(valid_mask.astype(np.float64), kernel, mode="constant", cval=0.0)
         ).astype(np.int32)
@@ -428,24 +338,5 @@ def focal_stats(
         descriptions=out_descriptions,
     )
 
-    if out_path is not None:
-        if cog:
-            write_cog(
-                out_path,
-                result.data,
-                result.profile,
-                nodata=result.nodata,
-                descriptions=out_descriptions,
-                overwrite=overwrite,
-            )
-        else:
-            write_raster(
-                out_path,
-                result.data,
-                result.profile,
-                nodata=result.nodata,
-                descriptions=out_descriptions,
-                overwrite=overwrite,
-            )
-
+    save_raster_output(result, out_path, cog=cog, overwrite=overwrite)
     return result

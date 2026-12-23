@@ -1,6 +1,6 @@
 # Spatial-Aware Machine Learning
 
-The `rsflow.ml` module connects raster stacks and vector ground-truth layers to `scikit-learn` models with spatial cross-validation and memory-safe windowed inference.
+The `rsflow.ml` module connects raster stacks and vector ground-truth layers to `scikit-learn` workflows with spatial cross-validation, memory-safe windowed inference, independent map validation, windowed unsupervised clustering, and C-speed post-classification cleanup.
 
 ## 1. Extracting Training Samples
 
@@ -71,6 +71,9 @@ model = rf.ml.fit_from_vector(
 print(model.cv_summary)
 # {'r2': ..., 'r2_mean': ..., 'r2_std': ..., 'rmse': ..., 'mae': ...}
 ```
+
+!!! tip "Full `scikit-learn` interoperability"
+    `RasterModel` wraps the underlying fitted `scikit-learn` object directly on `model.estimator`, so you can immediately serialize models with `joblib.dump(model, "model.joblib")`, inspect `feature_importances_`, or pass tuned `GridSearchCV` / `Pipeline` estimators straight into `fit_from_vector`.
 
 ---
 

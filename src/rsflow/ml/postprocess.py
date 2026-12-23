@@ -4,15 +4,14 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
-from typing import Any, Literal, TypeAlias
+from typing import Any, Literal
 
 import numpy as np
 from rasterio.features import sieve as rasterio_sieve
 from scipy.ndimage import convolve1d
 
-from rsflow.io import RasterData, read_raster, write_cog, write_raster
-
-RasterInput: TypeAlias = str | Path | RasterData
+from rsflow._internal import RasterInput, check_overwrite, save_raster_output
+from rsflow.io import RasterData, read_raster
 
 _SIEVE_SUPPORTED_DTYPES = (np.uint8, np.int16, np.uint16, np.int32)
 
@@ -21,13 +20,6 @@ def _int_fits_dtype(value: int, dtype: np.dtype[Any]) -> bool:
     """Return True if integer ``value`` fits within integer ``dtype`` bounds."""
     info = np.iinfo(dtype)
     return int(info.min) <= value <= int(info.max)
-
-
-def _check_overwrite(out_path: str | Path | None, overwrite: bool) -> None:
-    """Raise FileExistsError upfront if ``out_path`` exists and ``overwrite=False``."""
-    if out_path is not None and not overwrite and Path(out_path).exists():
-        msg = f"Output file already exists and overwrite=False: {out_path}"
-        raise FileExistsError(msg)
 
 
 def _load_categorical_band(
@@ -149,27 +141,7 @@ def _build_single_band_result(
         descriptions=descriptions,
     )
 
-    if out_path is not None:
-        write_desc = descriptions if band_desc is not None else None
-        if cog:
-            write_cog(
-                out_path,
-                result.data,
-                result.profile,
-                nodata=result.nodata,
-                descriptions=write_desc,
-                overwrite=overwrite,
-            )
-        else:
-            write_raster(
-                out_path,
-                result.data,
-                result.profile,
-                nodata=result.nodata,
-                descriptions=write_desc,
-                overwrite=overwrite,
-            )
-
+    save_raster_output(result, out_path, cog=cog, overwrite=overwrite)
     return result
 
 
@@ -224,7 +196,7 @@ def sieve_classes(
     if isinstance(connectivity, bool) or connectivity not in (4, 8):
         msg = f"connectivity must be 4 or 8, got {connectivity!r}."
         raise ValueError(msg)
-    _check_overwrite(out_path, overwrite)
+    check_overwrite(out_path, overwrite)
 
     src, arr, valid_mask, effective_nodata, band_desc = _load_categorical_band(
         raster, band, nodata
@@ -335,7 +307,7 @@ def majority_filter(
     if isinstance(size, bool) or not isinstance(size, int) or size < 3 or size % 2 == 0:
         msg = f"size must be an odd integer >= 3 (e.g. 3, 5, 7), got {size!r}."
         raise ValueError(msg)
-    _check_overwrite(out_path, overwrite)
+    check_overwrite(out_path, overwrite)
 
     src, arr, valid_mask, effective_nodata, band_desc = _load_categorical_band(
         raster, band, nodata

@@ -13,9 +13,9 @@ An ergonomic, lightweight Python toolkit for remote sensing preprocessing and sp
 ## Why `rsflow`?
 
 - **Lightweight, pre-built wheels only** — Built on `numpy`, `scipy`, `rasterio`, `scikit-learn`, and `geopandas` with no PyTorch/TensorFlow bloat or brittle system GDAL compilation (`xarray`/`rioxarray` stay strictly optional).
-- **Ergonomic, modular API** — Clean, composable functions for multi-sensor alignment, cloud masking, reflectance scaling, topographic correction, and ML without boilerplate.
-- **Spatial-aware ML & memory-safe inference** — Built-in Spatial Block Cross-Validation prevents spatial data leakage, while windowed prediction streams large rasters block-by-block without exhausting RAM.
-- **Cloud-native COG ready** — First-class Cloud-Optimized GeoTIFF export (`write_cog`, `predict_to_raster(..., cog=True)`) and validation (`is_cog`) out of the box.
+- **End-to-end, sensor-agnostic preprocessing** — Composable vectorized utilities for multi-raster alignment, ROI clipping & mosaicking, layer stacking, cloud-free temporal compositing, cloud masking, reflectance scaling, topographic correction, safe AST band math, normalization/PCA, change detection (CVA & thematic matrices), and zonal/focal statistics.
+- **Spatial-aware ML & memory-safe inference** — Built-in Spatial Block Cross-Validation prevents spatial data leakage, windowed inference and clustering handle large scenes without exhausting RAM, plus independent map validation and C-speed post-classification cleanup.
+- **Cloud-native COG ready** — Consistent `cog=True` Cloud-Optimized GeoTIFF export across raster I/O, preprocessing utilities, and windowed ML outputs, with built-in `is_cog` verification.
 
 ## Key Features
 

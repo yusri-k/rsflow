@@ -18,27 +18,22 @@ from rasterio.warp import calculate_default_transform, reproject
 from rasterio.windows import Window, from_bounds
 from shapely.geometry.base import BaseGeometry
 
-from rsflow.io import RasterData, read_raster, write_cog, write_raster
+from rsflow._internal import (
+    RasterInput,
+    check_overwrite,
+    load_raster,
+    save_raster_output,
+)
+from rsflow.io import RasterData
 from rsflow.preprocess.align import _resolve_resampling
 from rsflow.preprocess.change import hist_match
 
-RasterInput: TypeAlias = str | Path | RasterData
 GeometryInput: TypeAlias = (
     str | Path | gpd.GeoDataFrame | BaseGeometry | Sequence[BaseGeometry]
 )
 MosaicMethod = Literal["first", "last", "min", "max", "mean"]
 
 _VALID_MOSAIC_METHODS = frozenset({"first", "last", "min", "max", "mean"})
-
-
-def _load_raster(raster: RasterInput) -> RasterData:
-    """Load a raster path or return an existing :class:`RasterData` instance."""
-    if isinstance(raster, RasterData):
-        return raster
-    if isinstance(raster, (str, Path)):
-        return read_raster(raster)
-    msg = f"Expected str, Path, or RasterData, got {type(raster).__name__}."
-    raise TypeError(msg)
 
 
 def _load_geometries(
@@ -192,36 +187,6 @@ def _clip_dataset(
     )
 
 
-def _save_raster_output(
-    raster: RasterData,
-    out_path: str | Path,
-    *,
-    cog: bool,
-    overwrite: bool,
-) -> Path:
-    """Write ``raster`` to ``out_path`` as a GeoTIFF or COG."""
-    descs = (
-        raster.descriptions if any(d is not None for d in raster.descriptions) else None
-    )
-    if cog:
-        return write_cog(
-            out_path,
-            raster.data,
-            raster.profile,
-            nodata=raster.nodata,
-            descriptions=descs,
-            overwrite=overwrite,
-        )
-    return write_raster(
-        out_path,
-        raster.data,
-        raster.profile,
-        nodata=raster.nodata,
-        descriptions=descs,
-        overwrite=overwrite,
-    )
-
-
 def clip_raster(
     raster: RasterInput,
     geometry: GeometryInput,
@@ -274,9 +239,7 @@ def clip_raster(
         Clipped 3D raster with updated ``height``, ``width``, ``transform``,
         and preserved ``descriptions``.
     """
-    if out_path is not None and not overwrite and Path(out_path).exists():
-        msg = f"Destination file already exists and overwrite=False: {out_path}"
-        raise FileExistsError(msg)
+    check_overwrite(out_path, overwrite)
 
     if isinstance(raster, (str, Path)):
         with rasterio.open(raster) as src:
@@ -327,7 +290,7 @@ def clip_raster(
         raise TypeError(msg)
 
     if out_path is not None:
-        _save_raster_output(result, out_path, cog=cog, overwrite=overwrite)
+        save_raster_output(result, out_path, cog=cog, overwrite=overwrite)
 
     return result
 
@@ -529,11 +492,9 @@ def mosaic_rasters(
 
     resampling_enum = _resolve_resampling(resampling)
 
-    if out_path is not None and not overwrite and Path(out_path).exists():
-        msg = f"Destination file already exists and overwrite=False: {out_path}"
-        raise FileExistsError(msg)
+    check_overwrite(out_path, overwrite)
 
-    loaded = [_load_raster(item) for item in rasters]
+    loaded = [load_raster(item) for item in rasters]
 
     expected_count = loaded[0].count
     for idx, tile in enumerate(loaded):
@@ -562,7 +523,7 @@ def mosaic_rasters(
             descriptions=ref_orig.descriptions,
         )
         if out_path is not None:
-            _save_raster_output(single, out_path, cog=cog, overwrite=overwrite)
+            save_raster_output(single, out_path, cog=cog, overwrite=overwrite)
         return single
 
     eff_crs = (
@@ -741,6 +702,6 @@ def mosaic_rasters(
     )
 
     if out_path is not None:
-        _save_raster_output(result, out_path, cog=cog, overwrite=overwrite)
+        save_raster_output(result, out_path, cog=cog, overwrite=overwrite)
 
     return result

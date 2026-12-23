@@ -5,13 +5,17 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, TypeAlias
+from typing import Any
 
 import numpy as np
 
-from rsflow.io import RasterData, read_raster, write_raster
-
-RasterInput: TypeAlias = str | Path | RasterData
+from rsflow._internal import (
+    RasterInput,
+    check_overwrite,
+    load_raster,
+    save_raster_output,
+)
+from rsflow.io import RasterData
 
 _SENSOR_PRESETS: dict[str, tuple[float, float]] = {
     "sentinel2": (1e-4, 0.0),
@@ -31,16 +35,6 @@ _LANDSAT_BIT_CLOUD_SHADOW = 1 << 4
 _LANDSAT_BIT_SNOW = 1 << 5
 
 
-def _load_raster(raster: RasterInput) -> RasterData:
-    """Load a raster path or return an existing :class:`RasterData` instance."""
-    if isinstance(raster, RasterData):
-        return raster
-    if isinstance(raster, (str, Path)):
-        return read_raster(raster)
-    msg = f"Expected str, Path, or RasterData, got {type(raster).__name__}."
-    raise TypeError(msg)
-
-
 def _extract_quality_band(
     raster: RasterData,
     quality: RasterInput | np.ndarray,
@@ -57,7 +51,7 @@ def _extract_quality_band(
             raise ValueError(msg)
         return quality, None
 
-    q_raster = _load_raster(quality)
+    q_raster = load_raster(quality)
     if q_raster.count != 1:
         msg = f"{name} raster must have 1 band (count == 1), got {q_raster.count}."
         raise ValueError(msg)
@@ -135,6 +129,7 @@ def apply_mask(
     *,
     nodata: int | float | None = None,
     out_path: str | Path | None = None,
+    cog: bool = False,
     overwrite: bool = True,
 ) -> RasterData:
     """Apply a 2D boolean invalid-pixel mask across all bands of a raster.
@@ -153,7 +148,10 @@ def apply_mask(
         out-of-range NoData value (such as ``np.nan``), the output array is
         safely promoted to ``float32``.
     out_path : str | Path | None, optional
-        If provided, writes the masked raster via :func:`rsflow.io.write_raster`.
+        If provided, writes the masked raster to disk.
+    cog : bool, optional
+        If ``True`` and ``out_path`` is provided, writes a Cloud-Optimized
+        GeoTIFF via :func:`rsflow.io.write_cog`, by default ``False``.
     overwrite : bool, optional
         Whether to overwrite an existing file at ``out_path``, by default ``True``.
 
@@ -163,7 +161,8 @@ def apply_mask(
         New masked raster with updated profile metadata and preserved
         ``descriptions``.
     """
-    src_raster = _load_raster(raster)
+    check_overwrite(out_path, overwrite)
+    src_raster = load_raster(raster)
 
     mask_arr = np.asarray(invalid_mask)
     if mask_arr.ndim != 2 or mask_arr.shape != (src_raster.height, src_raster.width):
@@ -221,16 +220,7 @@ def apply_mask(
         descriptions=src_raster.descriptions,
     )
 
-    if out_path is not None:
-        write_raster(
-            out_path,
-            result.data,
-            result.profile,
-            nodata=result.nodata,
-            descriptions=result.descriptions or None,
-            overwrite=overwrite,
-        )
-
+    save_raster_output(result, out_path, cog=cog, overwrite=overwrite)
     return result
 
 
@@ -243,6 +233,7 @@ def mask_sentinel2_scl(
     mask_dark: bool = False,
     nodata: int | float | None = None,
     out_path: str | Path | None = None,
+    cog: bool = False,
     overwrite: bool = True,
 ) -> RasterData:
     """Mask clouds, shadows, and invalid pixels using Sentinel-2 L2A SCL.
@@ -267,6 +258,9 @@ def mask_sentinel2_scl(
         Output NoData value forwarded to :func:`apply_mask`.
     out_path : str | Path | None, optional
         Optional output path forwarded to :func:`apply_mask`.
+    cog : bool, optional
+        If ``True`` and ``out_path`` is provided, writes a Cloud-Optimized
+        GeoTIFF via :func:`rsflow.io.write_cog`, by default ``False``.
     overwrite : bool, optional
         Whether to overwrite an existing file at ``out_path``, by default ``True``.
 
@@ -275,7 +269,8 @@ def mask_sentinel2_scl(
     RasterData
         Masked raster with invalid SCL pixels replaced by NoData.
     """
-    src_raster = _load_raster(raster)
+    check_overwrite(out_path, overwrite)
+    src_raster = load_raster(raster)
     scl_band, scl_nodata = _extract_quality_band(src_raster, scl, name="scl")
 
     if isinstance(scl_band, np.ma.MaskedArray):
@@ -304,6 +299,7 @@ def mask_sentinel2_scl(
         invalid_mask,
         nodata=nodata,
         out_path=out_path,
+        cog=cog,
         overwrite=overwrite,
     )
 
@@ -320,6 +316,7 @@ def mask_landsat_qa(
     mask_snow: bool = False,
     nodata: int | float | None = None,
     out_path: str | Path | None = None,
+    cog: bool = False,
     overwrite: bool = True,
 ) -> RasterData:
     """Mask clouds, shadows, and fill pixels using Landsat C2 L2 ``QA_PIXEL``.
@@ -350,6 +347,9 @@ def mask_landsat_qa(
         Output NoData value forwarded to :func:`apply_mask`.
     out_path : str | Path | None, optional
         Optional output path forwarded to :func:`apply_mask`.
+    cog : bool, optional
+        If ``True`` and ``out_path`` is provided, writes a Cloud-Optimized
+        GeoTIFF via :func:`rsflow.io.write_cog`, by default ``False``.
     overwrite : bool, optional
         Whether to overwrite an existing file at ``out_path``, by default ``True``.
 
@@ -358,7 +358,8 @@ def mask_landsat_qa(
     RasterData
         Masked raster with flagged QA pixels replaced by NoData.
     """
-    src_raster = _load_raster(raster)
+    check_overwrite(out_path, overwrite)
+    src_raster = load_raster(raster)
     qa_band, qa_nodata = _extract_quality_band(src_raster, qa_pixel, name="qa_pixel")
 
     if isinstance(qa_band, np.ma.MaskedArray):
@@ -398,6 +399,7 @@ def mask_landsat_qa(
         invalid_mask,
         nodata=nodata,
         out_path=out_path,
+        cog=cog,
         overwrite=overwrite,
     )
 
@@ -411,6 +413,7 @@ def scale_reflectance(
     clip: tuple[float, float] | None = (0.0, 1.0),
     nodata: int | float | None = None,
     out_path: str | Path | None = None,
+    cog: bool = False,
     overwrite: bool = True,
 ) -> RasterData:
     """Convert raw digital numbers (DN) to physical surface reflectance.
@@ -441,7 +444,10 @@ def scale_reflectance(
         Output NoData value. Defaults to ``raster.nodata`` if defined, otherwise
         ``np.nan``.
     out_path : str | Path | None, optional
-        If provided, writes the scaled raster via :func:`rsflow.io.write_raster`.
+        If provided, writes the scaled raster to disk.
+    cog : bool, optional
+        If ``True`` and ``out_path`` is provided, writes a Cloud-Optimized
+        GeoTIFF via :func:`rsflow.io.write_cog`, by default ``False``.
     overwrite : bool, optional
         Whether to overwrite an existing file at ``out_path``, by default ``True``.
 
@@ -451,6 +457,7 @@ def scale_reflectance(
         3D ``float32`` surface reflectance raster with updated profile and
         preserved ``descriptions``.
     """
+    check_overwrite(out_path, overwrite)
     if sensor is not None:
         key = sensor.strip().lower()
         preset = _SENSOR_PRESETS.get(key)
@@ -480,7 +487,7 @@ def scale_reflectance(
             msg = f"clip must satisfy finite vmin < vmax, got {clip!r}."
             raise ValueError(msg)
 
-    src_raster = _load_raster(raster)
+    src_raster = load_raster(raster)
     raw, invalid = _existing_invalid_mask(src_raster.data, src_raster.nodata)
     valid_mask = ~invalid
 
@@ -523,14 +530,5 @@ def scale_reflectance(
         descriptions=src_raster.descriptions,
     )
 
-    if out_path is not None:
-        write_raster(
-            out_path,
-            result.data,
-            result.profile,
-            nodata=result.nodata,
-            descriptions=result.descriptions or None,
-            overwrite=overwrite,
-        )
-
+    save_raster_output(result, out_path, cog=cog, overwrite=overwrite)
     return result

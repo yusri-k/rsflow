@@ -6,110 +6,21 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, TypeAlias
+from typing import Any
 
 import numpy as np
 
-from rsflow.io import RasterData, read_raster, write_cog, write_raster
+from rsflow._internal import (
+    RasterInput,
+    check_overwrite,
+    extract_band_valid_mask,
+    get_pixel_area_ha,
+    load_raster,
+    resolve_band_indices,
+    save_raster_output,
+)
+from rsflow.io import RasterData
 from rsflow.preprocess.align import align_to_reference
-
-RasterInput: TypeAlias = str | Path | RasterData
-
-
-def _load_raster(raster: RasterInput) -> RasterData:
-    """Load a raster path or return an existing :class:`RasterData` instance."""
-    if isinstance(raster, RasterData):
-        return raster
-    if isinstance(raster, (str, Path)):
-        return read_raster(raster)
-    msg = f"Expected str, Path, or RasterData, got {type(raster).__name__}."
-    raise TypeError(msg)
-
-
-def _resolve_band_indices(
-    raster: RasterData,
-    bands: Sequence[int | str] | None,
-) -> list[int]:
-    """Resolve 1-based band indices or band names to 0-based indices."""
-    if bands is None:
-        return list(range(raster.count))
-    if isinstance(bands, (str, bytes)):
-        msg = "bands must be a sequence of 1-based ints or band name strings, not str."
-        raise TypeError(msg)
-
-    band_list = list(bands)
-    if not band_list:
-        msg = "bands sequence must not be empty."
-        raise ValueError(msg)
-
-    indices: list[int] = []
-    for item in band_list:
-        if isinstance(item, bool):
-            msg = "Band selector must be a 1-based int or band name str, not bool."
-            raise ValueError(msg)
-        if isinstance(item, int):
-            if item < 1 or item > raster.count:
-                msg = (
-                    f"Band index {item} is out of bounds for raster "
-                    f"with {raster.count} bands."
-                )
-                raise ValueError(msg)
-            indices.append(item - 1)
-        elif isinstance(item, str):
-            needle = item.strip().lower()
-            matched: int | None = None
-            for idx, desc in enumerate(raster.descriptions):
-                if (
-                    idx < raster.count
-                    and isinstance(desc, str)
-                    and desc.strip().lower() == needle
-                ):
-                    matched = idx
-                    break
-            if matched is None and needle.startswith("b") and needle[1:].isdigit():
-                pos = int(needle[1:])
-                if 1 <= pos <= raster.count:
-                    matched = pos - 1
-            if matched is None:
-                avail = [
-                    d for d in raster.descriptions if isinstance(d, str) and d.strip()
-                ]
-                msg = (
-                    f"Unknown band name {item!r}. Available descriptions: {avail!r} "
-                    f"(count={raster.count})."
-                )
-                raise ValueError(msg)
-            indices.append(matched)
-        else:
-            msg = f"Band selector must be int or str, got {type(item).__name__}."
-            raise TypeError(msg)
-
-    return indices
-
-
-def _extract_band_valid(
-    raster: RasterData,
-    band_idx0: int,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Extract a 2D float64 band array and 2D boolean valid-pixel mask."""
-    band = raster.data[band_idx0]
-    if isinstance(band, np.ma.MaskedArray):
-        raw = np.asarray(band.data)
-        invalid = np.array(np.ma.getmaskarray(band), dtype=bool, copy=True)
-    else:
-        raw = np.asarray(band)
-        invalid = np.zeros(raw.shape, dtype=bool)
-
-    band_f64 = raw.astype(np.float64, copy=True)
-    invalid |= ~np.isfinite(band_f64)
-
-    nodata = raster.nodata
-    if nodata is not None and not (
-        isinstance(nodata, (float, np.floating)) and math.isnan(float(nodata))
-    ):
-        invalid |= raw == nodata
-
-    return band_f64, ~invalid
 
 
 def hist_match(
@@ -119,6 +30,7 @@ def hist_match(
     bands: Sequence[int | str] | None = None,
     nodata: int | float | None = None,
     out_path: str | Path | None = None,
+    cog: bool = False,
     overwrite: bool = True,
 ) -> RasterData:
     """Match the per-band empirical CDF of ``source`` to ``reference``.
@@ -141,8 +53,10 @@ def hist_match(
         Output NoData value. Defaults to ``source.nodata`` if defined, otherwise
         ``np.nan``.
     out_path : str | Path | None, optional
-        If provided, writes the matched raster via
-        :func:`rsflow.io.write_raster`.
+        If provided, writes the matched raster to disk.
+    cog : bool, optional
+        If ``True`` and ``out_path`` is provided, writes a Cloud-Optimized
+        GeoTIFF via :func:`rsflow.io.write_cog`, by default ``False``.
     overwrite : bool, optional
         Whether to overwrite an existing file at ``out_path``, by default ``True``.
 
@@ -151,12 +65,13 @@ def hist_match(
     RasterData
         Radiometrically matched 3D ``float32`` raster on ``source``'s grid.
     """
-    src_raster = _load_raster(source)
-    ref_raster = _load_raster(reference)
+    check_overwrite(out_path, overwrite)
+    src_raster = load_raster(source)
+    ref_raster = load_raster(reference)
 
     if bands is not None:
-        src_indices = _resolve_band_indices(src_raster, bands)
-        ref_indices = _resolve_band_indices(ref_raster, bands)
+        src_indices = resolve_band_indices(src_raster, bands)
+        ref_indices = resolve_band_indices(ref_raster, bands)
     else:
         if src_raster.count != ref_raster.count:
             msg = (
@@ -184,8 +99,8 @@ def hist_match(
     )
 
     for out_i, (si, ri) in enumerate(zip(src_indices, ref_indices, strict=True)):
-        src_f64, src_valid = _extract_band_valid(src_raster, si)
-        ref_f64, ref_valid = _extract_band_valid(ref_raster, ri)
+        src_f64, src_valid = extract_band_valid_mask(src_raster, si)
+        ref_f64, ref_valid = extract_band_valid_mask(ref_raster, ri)
 
         if not np.any(ref_valid):
             msg = (
@@ -244,20 +159,7 @@ def hist_match(
         descriptions=out_descriptions,
     )
 
-    if out_path is not None:
-        write_raster(
-            out_path,
-            result.data,
-            result.profile,
-            nodata=result.nodata,
-            descriptions=(
-                out_descriptions
-                if any(d is not None for d in out_descriptions)
-                else None
-            ),
-            overwrite=overwrite,
-        )
-
+    save_raster_output(result, out_path, cog=cog, overwrite=overwrite)
     return result
 
 
@@ -271,6 +173,7 @@ def change_vector_analysis(
     resampling: str = "bilinear",
     nodata: int | float | None = None,
     out_path: str | Path | None = None,
+    cog: bool = False,
     overwrite: bool = True,
 ) -> RasterData:
     """Compute Change Vector Analysis (CVA) between two multi-band rasters.
@@ -303,7 +206,10 @@ def change_vector_analysis(
         Output NoData value. Defaults to ``t1.nodata`` if defined, otherwise
         ``np.nan``.
     out_path : str | Path | None, optional
-        If provided, writes the CVA raster via :func:`rsflow.io.write_raster`.
+        If provided, writes the CVA raster to disk.
+    cog : bool, optional
+        If ``True`` and ``out_path`` is provided, writes a Cloud-Optimized
+        GeoTIFF via :func:`rsflow.io.write_cog`, by default ``False``.
     overwrite : bool, optional
         Whether to overwrite an existing file at ``out_path``, by default ``True``.
 
@@ -314,12 +220,13 @@ def change_vector_analysis(
         inputs or ``("magnitude",)`` for >2 bands, plus optional
         ``"change_mask"``.
     """
+    check_overwrite(out_path, overwrite)
     if threshold is not None and (not math.isfinite(threshold) or threshold < 0.0):
         msg = f"threshold must be a finite non-negative number, got {threshold!r}."
         raise ValueError(msg)
 
-    r1 = _load_raster(t1)
-    r2 = _load_raster(t2)
+    r1 = load_raster(t1)
+    r2 = load_raster(t2)
 
     same_grid = (
         r1.crs == r2.crs
@@ -339,8 +246,8 @@ def change_vector_analysis(
             raise ValueError(msg)
 
     if bands is not None:
-        idx1 = _resolve_band_indices(r1, bands)
-        idx2 = _resolve_band_indices(r2, bands)
+        idx1 = resolve_band_indices(r1, bands)
+        idx2 = resolve_band_indices(r2, bands)
         if len(idx1) < 2:
             msg = f"Change Vector Analysis requires at least 2 bands, got {len(idx1)}."
             raise ValueError(msg)
@@ -361,8 +268,8 @@ def change_vector_analysis(
     b1_list: list[np.ndarray] = []
     b2_list: list[np.ndarray] = []
     for i1, i2 in zip(idx1, idx2, strict=True):
-        a1, v1 = _extract_band_valid(r1, i1)
-        a2, v2 = _extract_band_valid(r2, i2)
+        a1, v1 = extract_band_valid_mask(r1, i1)
+        a2, v2 = extract_band_valid_mask(r2, i2)
         b1_list.append(a1)
         b2_list.append(a2)
         valid_mask &= v1 & v2
@@ -428,16 +335,7 @@ def change_vector_analysis(
         descriptions=tuple(out_names),
     )
 
-    if out_path is not None:
-        write_raster(
-            out_path,
-            result.data,
-            result.profile,
-            nodata=result.nodata,
-            descriptions=result.descriptions,
-            overwrite=overwrite,
-        )
-
+    save_raster_output(result, out_path, cog=cog, overwrite=overwrite)
     return result
 
 
@@ -662,12 +560,10 @@ def thematic_change(
         msg = f"nodata must be an int32 integer, got {nodata!r}."
         raise ValueError(msg)
 
-    if out_path is not None and not overwrite and Path(out_path).exists():
-        msg = f"Output file already exists and overwrite=False: {out_path}"
-        raise FileExistsError(msg)
+    check_overwrite(out_path, overwrite)
 
-    r1 = _load_raster(t1)
-    r2 = _load_raster(t2)
+    r1 = load_raster(t1)
+    r2 = load_raster(t2)
 
     if band > r1.count:
         msg = f"Band index {band} is out of bounds for t1 with {r1.count} bands."
@@ -702,18 +598,7 @@ def thematic_change(
     arr2, valid2 = _extract_int_band_valid(r2, band_idx0, "t2")
     valid_mask = valid1 & valid2
 
-    is_projected = r1.crs is not None and bool(r1.crs.is_projected)
-    pixel_area_ha: float | None = None
-    if is_projected and r1.crs is not None:
-        raw_units = getattr(r1.crs, "linear_units_factor", None)
-        if isinstance(raw_units, tuple) and len(raw_units) >= 2:
-            factor = float(raw_units[1])
-        elif isinstance(raw_units, (int, float)):
-            factor = float(raw_units)
-        else:
-            factor = 1.0
-        res_x, res_y = r1.res
-        pixel_area_ha = (abs(res_x * res_y) * (factor**2)) / 10_000.0
+    pixel_area_ha = get_pixel_area_ha(r1.crs, r1.res)
 
     trans_band = np.full((r1.height, r1.width), nodata, dtype=np.int32)
     changed_band = np.full((r1.height, r1.width), nodata, dtype=np.int32)
@@ -818,25 +703,7 @@ def thematic_change(
         descriptions=out_descriptions,
     )
 
-    if out_path is not None:
-        if cog:
-            write_cog(
-                out_path,
-                out_raster.data,
-                out_raster.profile,
-                nodata=out_raster.nodata,
-                descriptions=out_descriptions,
-                overwrite=overwrite,
-            )
-        else:
-            write_raster(
-                out_path,
-                out_raster.data,
-                out_raster.profile,
-                nodata=out_raster.nodata,
-                descriptions=out_descriptions,
-                overwrite=overwrite,
-            )
+    save_raster_output(out_raster, out_path, cog=cog, overwrite=overwrite)
 
     return ThematicChangeResult(
         classes=classes,

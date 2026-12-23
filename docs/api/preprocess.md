@@ -25,3 +25,5 @@ Multi-raster spatial alignment, cloud/shadow masking, surface reflectance scalin
         - thematic_change
         - clip_raster
         - mosaic_rasters
+        - stack_rasters
+        - temporal_composite

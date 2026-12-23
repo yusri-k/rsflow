@@ -149,3 +149,37 @@ nd = rf.preprocess.normalized_difference(
 )
 ```
 
+---
+
+## Normalization & PCA
+
+`normalize_raster` and `raster_pca` provide sensor-agnostic per-band normalization and dimensionality reduction across optical, SAR, or mixed feature stacks.
+
+- **`normalize_raster`**: Supports per-band `"zscore"`, `"minmax"`, and `"percentile"` (e.g., 2%–98% contrast stretch with optional `clip=True`) while preserving NoData pixels and safely handling constant bands.
+- **`raster_pca`**: Uses two-pass proportional windowed sampling (`n_samples`, `block_size`), optional `StandardScaler` (`standardize=True`), and block-wise transformation to `float32` bands (`PC1`, `PC2`, ...)—supporting fixed component counts, variance-ratio thresholds (e.g., `n_components=0.95`), and direct GeoTIFF / COG export (`cog=True`).
+
+```python
+import rsflow as rf
+
+# Per-band 2-98% percentile stretch
+stretched = rf.preprocess.normalize_raster(
+    s2_topo,
+    method="percentile",
+    percentiles=(2.0, 98.0),
+    clip=True,
+)
+
+# Windowed PCA retaining 95% of variance, streamed directly to a COG
+pca_res = rf.preprocess.raster_pca(
+    "s2_ready.tif",
+    n_components=0.95,
+    standardize=True,
+    n_samples=20_000,
+    block_size=512,
+    out_path="outputs/s2_pca_cog.tif",
+    cog=True,
+)
+print(pca_res.summary())
+```
+
+

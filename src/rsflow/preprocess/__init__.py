@@ -13,6 +13,7 @@ from rsflow.preprocess.topo import (
     compute_slope_aspect,
     topo_correct,
 )
+from rsflow.preprocess.transform import PCAResult, normalize_raster, raster_pca
 
 __all__ = [
     "align_to_reference",
@@ -26,4 +27,7 @@ __all__ = [
     "scale_reflectance",
     "band_math",
     "normalized_difference",
+    "normalize_raster",
+    "PCAResult",
+    "raster_pca",
 ]

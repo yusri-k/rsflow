@@ -13,3 +13,7 @@ Vector sample extraction, spatial block cross-validation, model training, and me
         - RasterModel
         - fit_from_vector
         - predict_to_raster
+        - ValidationResult
+        - validate_map
+        - ClusterResult
+        - unsupervised_cluster

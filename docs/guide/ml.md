@@ -95,3 +95,43 @@ rf.ml.predict_to_raster(
 )
 assert rf.io.is_cog("outputs/agb_cog.tif")
 ```
+
+---
+
+## 5. Independent Map Validation (`validate_map`)
+
+Validate any finished classification or continuous prediction raster against an independent reference point or polygon dataset (with automatic CRS reprojection and NoData filtering):
+
+- **Classification maps:** Computes `overall_accuracy`, `kappa`, `f1_macro`, `f1_weighted`, a `(K, K)` confusion matrix (rows = reference, columns = map), and per-class producer's accuracy (recall), user's accuracy (precision), and support. Pass `code_to_class=model.code_to_class` to compare integer-coded rasters against string labels.
+- **Regression maps:** Computes `r2`, `rmse`, `mae`, `bias` (mean error), and `rrmse` (relative RMSE %).
+
+```python
+val = rf.ml.validate_map(
+    "outputs/landcover_cog.tif",
+    "validation_plots.gpkg",
+    target_col="land_cover",
+    code_to_class=lc_model.code_to_class,
+)
+print(val.summary())
+```
+
+---
+
+## 6. Unsupervised Clustering (`unsupervised_cluster`)
+
+Cluster large multi-band rasters without labeled ground truth using `KMeans` or `MiniBatchKMeans`. A lightweight two-pass windowed sampling strategy draws up to `n_samples` spatially proportional valid pixels, optionally standardizes features (`standardize=True`), and predicts cluster IDs block-by-block—either in memory (`out_path=None`) or streamed directly to GeoTIFF / COG on disk.
+
+```python
+clusters = rf.ml.unsupervised_cluster(
+    "s2_ready.tif",
+    n_clusters=6,
+    algorithm="minibatch_kmeans",
+    standardize=True,
+    n_samples=20_000,
+    block_size=512,
+    out_path="outputs/clusters_cog.tif",
+    cog=True,
+)
+print(clusters.cluster_counts, clusters.inertia)
+```
+

@@ -282,6 +282,39 @@ feature_stack = rf.preprocess.stack_rasters(
 )
 ```
 
+---
+
+## Zonal Statistics (`zonal_stats`)
+
+Summarize continuous rasters (such as biomass or carbon stock) or categorical land-cover maps per polygon zone directly into a `GeoDataFrame`, reading only each polygon's bounding-box window so overlapping polygons remain accurate and large rasters stay memory-safe:
+
+- **Continuous mode (`categorical=False`):** Supports `"count"`, `"sum"`, `"mean"`, `"std"`, `"min"`, `"max"`, `"median"`, `"majority"`, and dynamic percentiles (`"p10"`, `"p50"`, `"p90"`, etc.) with optional `prefix`.
+- **Categorical mode (`categorical=True`):** Computes per-class pixel counts and automatic hectare areas (`*_ha`) for projected CRSs, with optional human-readable `class_names` and direct GeoPackage export (`out_path`).
+
+```python
+import rsflow as rf
+
+# 1. Continuous zonal summary: carbon stock per forest concession polygon
+agb_summary = rf.preprocess.zonal_stats(
+    "outputs/agb_cog.tif",
+    "concessions.gpkg",
+    stats=("count", "mean", "std", "p10", "p90"),
+    prefix="agb_",
+    out_path="outputs/concession_agb.gpkg",
+)
+
+# 2. Categorical zonal summary: land-cover area in hectares per administrative unit
+lc_areas = rf.preprocess.zonal_stats(
+    "outputs/landcover_clean_cog.tif",
+    "districts.gpkg",
+    categorical=True,
+    class_names={1: "forest", 2: "shrub", 3: "open"},
+    prefix="lc_",
+)
+print(lc_areas[["lc_count", "lc_majority", "lc_class_forest_ha"]])
+```
+
+
 
 
 

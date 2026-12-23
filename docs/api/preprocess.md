@@ -27,3 +27,4 @@ Multi-raster spatial alignment, cloud/shadow masking, surface reflectance scalin
         - mosaic_rasters
         - stack_rasters
         - temporal_composite
+        - zonal_stats

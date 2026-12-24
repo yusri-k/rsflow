@@ -164,3 +164,7 @@ lc_clean = rf.ml.majority_filter(
     cog=True,
 )
 ```
+
+!!! tip "Export cleaned maps as vector polygons"
+    Once cleaned with `sieve_classes` / `majority_filter`, convert the integer map directly into a dissolved GeoPackage or GeoJSON layer using `rf.io.polygonize_raster(lc_clean, class_names=..., dissolve=True, out_path="outputs/landcover.gpkg")`.
+

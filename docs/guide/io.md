@@ -1,6 +1,6 @@
-# I/O & Cloud-Optimized GeoTIFF
+# I/O, Cloud-Optimized GeoTIFF & Polygonization
 
-The `rsflow.io` module provides a lightweight GeoTIFF/COG I/O layer and an optional lazy bridge to `xarray`/`rioxarray`.
+The `rsflow.io` module provides a lightweight GeoTIFF/COG I/O layer, categorical raster-to-vector polygonization (`polygonize_raster`), and an optional lazy bridge to `xarray`/`rioxarray`.
 
 ## Reading Rasters
 
@@ -52,6 +52,35 @@ assert rf.io.is_cog(cog_path) is True
 
 !!! note "Memory-safe COG creation"
     Because GDAL's `COG` driver is CreateCopy-only, `write_cog` writes a temporary uncompressed GeoTIFF inside `tempfile.TemporaryDirectory()` and converts it on disk via `rasterio.shutil.copy(..., driver="COG")`, leaving no leftover temporary files.
+
+## Raster-to-Vector Polygonization (`polygonize_raster`)
+
+Convert integer categorical maps (such as cleaned land-cover classifications, unsupervised clusters, binary masks, or `thematic_change` outputs) into vector polygons as a `GeoDataFrame` or directly to GeoPackage (`.gpkg`) / GeoJSON (`.geojson`):
+
+- Filters small polygons (`min_area_ha`) **before** `dissolve=True` so isolated noise patches are removed instead of merged into `MultiPolygon` features.
+- Supports optional topology-preserving simplification (`simplify_tolerance`), class subsetting (`classes`), human-readable `class_names`, and automatic `area_ha` computation for projected CRSs.
+
+```python
+# 1. Export a cleaned classification map to a GeoPackage layer
+lc_gdf = rf.io.polygonize_raster(
+    "outputs/landcover_clean_cog.tif",
+    class_names={1: "forest", 2: "shrub", 3: "open"},
+    min_area_ha=0.5,
+    dissolve=True,
+    simplify_tolerance=5.0,
+    out_path="outputs/landcover.gpkg",
+    layer="land_cover",
+)
+
+# 2. Export only changed pixels (band 2 == 1) from thematic_change to GeoJSON
+change_gdf = rf.io.polygonize_raster(
+    "outputs/thematic_change_cog.tif",
+    band=2,
+    classes=[1],
+    connectivity=8,
+    out_path="outputs/deforestation_patches.geojson",
+)
+```
 
 ## Optional `xarray` Interoperability
 

@@ -15,7 +15,7 @@ pip install rsflow
 
 | Module | What It Does | Guide |
 | :--- | :--- | :--- |
-| **`rsflow.io`** | GeoTIFF & Cloud-Optimized GeoTIFF (COG) reading/writing, strict 3D `RasterData` container, and lazy optional `xarray`/`rioxarray` bridge. | [I/O & COG Guide](guide/io.md) |
+| **`rsflow.io`** | GeoTIFF & Cloud-Optimized GeoTIFF (COG) reading/writing, strict 3D `RasterData` container, categorical raster-to-vector polygonization (`polygonize_raster`), and lazy optional `xarray`/`rioxarray` bridge. | [I/O & COG Guide](guide/io.md) |
 | **`rsflow.preprocess`** | Multi-raster alignment, AOI clipping & seamless mosaicking, layer stacking & cloud-free temporal compositing, Sentinel-2 SCL & Landsat C2 QA masking, reflectance scaling, vectorized topographic correction (`cosine`, `c`, `minnaert`, `scs+c`), safe AST band math, normalization & windowed PCA, radiometric histogram matching, Change Vector Analysis, thematic change matrices, zonal statistics, and NoData-safe focal texture statistics. | [Preprocessing Guide](guide/preprocess.md) |
 | **`rsflow.ml`** | Vector sample extraction, Spatial Block Cross-Validation, `scikit-learn` training (`fit_from_vector`), memory-safe windowed raster inference with probabilities & uncertainty, independent map validation (`validate_map`), windowed unsupervised clustering (`unsupervised_cluster`), and C-speed post-classification cleanup (`sieve_classes`, `majority_filter`). | [Spatial ML Guide](guide/ml.md) |
 

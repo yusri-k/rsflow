@@ -1,6 +1,6 @@
 # `rsflow.io`
 
-GeoTIFF and Cloud-Optimized GeoTIFF (COG) I/O utilities plus the optional lazy `xarray`/`rioxarray` bridge.
+GeoTIFF and Cloud-Optimized GeoTIFF (COG) I/O utilities, categorical raster polygonization, and the optional lazy `xarray`/`rioxarray` bridge.
 
 ::: rsflow.io
     options:
@@ -10,5 +10,6 @@ GeoTIFF and Cloud-Optimized GeoTIFF (COG) I/O utilities plus the optional lazy `
         - write_raster
         - write_cog
         - is_cog
+        - polygonize_raster
         - to_xarray
         - from_xarray
